@@ -1,4 +1,4 @@
-name: Vault IPA erstellen
+name: Vault Native IPA
 on:
   workflow_dispatch:
   push:
@@ -10,20 +10,21 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: XcodeGen installieren
+      - name: XcodeGen
         run: brew install xcodegen
-      - name: Projekt erzeugen
+      - name: Generate icon
+        run: swift scripts/icon.swift
+      - name: Generate project
         run: xcodegen generate
-      - name: App kompilieren
-        run: |
-          xcodebuild -project Vault.xcodeproj -scheme Vault -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
-      - name: IPA packen
+      - name: Build native iOS app
+        run: xcodebuild -project Vault.xcodeproj -scheme Vault -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
+      - name: Package IPA
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Vault.app Payload/
           zip -qr Vault.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: Vault-IPA
+          name: Vault-Native-IPA
           path: Vault.ipa
           if-no-files-found: error
