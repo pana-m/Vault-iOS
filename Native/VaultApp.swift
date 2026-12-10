@@ -2,9 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-private let ink = Color(red: 0.045, green: 0.075, blue: 0.075)
-private let mint = Color(red: 0.65, green: 0.97, blue: 0.79)
-
 struct Source: Identifiable, Codable, Hashable {
     var id = UUID()
     var name: String
@@ -282,7 +279,7 @@ enum Parser {
 
 @main struct VaultApp: App {
     @StateObject private var store = Store()
-    var body: some Scene { WindowGroup { Root().environmentObject(store).tint(mint).preferredColorScheme(.dark) } }
+    var body: some Scene { WindowGroup { Root().environmentObject(store).tint(Palette.accent) } }
 }
 struct Root: View {
     @EnvironmentObject var store: Store
@@ -307,21 +304,59 @@ struct ShareView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems:[url],applicationActivities:nil) }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
+private enum Palette {
+    static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red:CGFloat((rgb >> 16) & 255)/255, green:CGFloat((rgb >> 8) & 255)/255, blue:CGFloat(rgb & 255)/255, alpha:1)
+        })
+    }
+    static let paper = adaptive(0xF7F6F2,0x151619)
+    static let tile = adaptive(0xFFFFFF,0x222328)
+    static let accent = adaptive(0x4A4298,0xC2B9FF)
+    static let wash = adaptive(0xEAE6FB,0x343043)
+    static let onAccent = adaptive(0xFFFFFF,0x201B36)
+}
+struct Folio: View {
+    var body: some View {
+        Canvas { context,size in
+            let s = min(size.width/180,size.height/130)
+            context.translateBy(x:(size.width-180*s)/2,y:(size.height-130*s)/2)
+            context.scaleBy(x:s,y:s)
+            for layer in 0..<4 {
+                let y = CGFloat(3-layer)*11
+                var sheet = Path()
+                sheet.move(to:CGPoint(x:14,y:48+y))
+                sheet.addLine(to:CGPoint(x:91,y:10+y))
+                sheet.addQuadCurve(to:CGPoint(x:100,y:10+y),control:CGPoint(x:96,y:7+y))
+                sheet.addLine(to:CGPoint(x:166,y:41+y))
+                sheet.addQuadCurve(to:CGPoint(x:166,y:48+y),control:CGPoint(x:172,y:45+y))
+                sheet.addLine(to:CGPoint(x:91,y:86+y))
+                sheet.addQuadCurve(to:CGPoint(x:81,y:86+y),control:CGPoint(x:86,y:89+y))
+                sheet.addLine(to:CGPoint(x:14,y:55+y))
+                sheet.addQuadCurve(to:CGPoint(x:14,y:48+y),control:CGPoint(x:7,y:51+y))
+                context.fill(sheet,with:.color([Color(red:0.36,green:0.31,blue:0.56),Color(red:0.56,green:0.49,blue:0.78),Color(red:0.75,green:0.70,blue:0.94),Color(red:0.90,green:0.87,blue:1)][layer]))
+            }
+            var mark = Path()
+            mark.move(to:CGPoint(x:66,y:44)); mark.addLine(to:CGPoint(x:85,y:57)); mark.addLine(to:CGPoint(x:113,y:31))
+            context.stroke(mark,with:.color(Color(red:0.24,green:0.20,blue:0.38)),style:StrokeStyle(lineWidth:5,lineCap:.round,lineJoin:.round))
+        }.accessibilityHidden(true)
+    }
+}
 struct AppIcon: View {
     var entry: Entry
-    var dimension: CGFloat = 56
+    var dimension: CGFloat = 50
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius:dimension * 0.25).fill(Color.white.opacity(0.08))
+            Palette.wash
+            Text(String(entry.name.prefix(1))).font(.system(size:dimension*0.52,weight:.medium,design:.serif)).foregroundStyle(Palette.accent)
             if let url = URL(string:entry.icon), !entry.icon.isEmpty {
                 AsyncImage(url:url) { phase in
                     if case .success(let image) = phase { image.resizable().scaledToFill() }
-                    else { fallback }
                 }
-            } else { fallback }
-        }.frame(width:dimension,height:dimension).clipShape(RoundedRectangle(cornerRadius:dimension * 0.25))
+            }
+        }.frame(width:dimension,height:dimension).clipShape(RoundedRectangle(cornerRadius:dimension*0.25,style:.continuous)).accessibilityHidden(true)
     }
-    var fallback: some View { Text(String(entry.name.prefix(1)).uppercased()).font(.system(size:dimension * 0.38,weight:.semibold,design:.rounded)).foregroundStyle(mint) }
 }
 struct AppRow: View {
     var entry: Entry
@@ -329,64 +364,71 @@ struct AppRow: View {
         HStack(spacing:14) {
             AppIcon(entry:entry)
             VStack(alignment:.leading,spacing:4) {
-                Text(entry.name).font(.headline).lineLimit(1)
-                Text(entry.developer.isEmpty ? entry.key : entry.developer).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Text("\(entry.releases.count) Versionen · \(Set(entry.releases.map(\.sourceID)).count) Quellen").font(.caption2).foregroundStyle(mint)
+                Text(entry.name).font(.headline)
+                Text(entry.developer.isEmpty ? entry.releases.first?.source ?? "" : entry.developer).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-        }.padding(.vertical,7).contentShape(Rectangle())
+            if let v = entry.releases.first?.version {
+                Text(v).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Image(systemName:"chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
+        }.padding(.vertical,10).contentShape(Rectangle())
     }
 }
 struct Explore: View {
     @EnvironmentObject var store: Store
     @State private var search = ""
-    @State private var savedOnly = false
     @State private var adding = false
+    @State private var importing = false
+    @State private var sortByDate = false
     var results: [Entry] {
         let q = search.trimmingCharacters(in:.whitespacesAndNewlines)
-        return store.catalog.filter { a in
-            (!savedOnly || store.favorites.contains(a.id)) && (q.isEmpty || [a.name,a.developer,a.key,a.releases.map(\.source).joined(separator:" ")].joined(separator:" ").localizedCaseInsensitiveContains(q))
+        let filtered = store.catalog.filter { a in
+            q.isEmpty || ([a.name,a.developer,a.key] + a.releases.map(\.source)).joined(separator:" ").localizedCaseInsensitiveContains(q)
+        }
+        guard sortByDate else { return filtered }
+        return filtered.sorted {
+            let lhs = $0.releases.map(\.date).max() ?? "", rhs = $1.releases.map(\.date).max() ?? ""
+            return lhs == rhs ? $0.name < $1.name : lhs > rhs
         }
     }
     var body: some View {
         ScrollView {
             LazyVStack(alignment:.leading,spacing:0) {
-                if search.isEmpty {
-                    VStack(alignment:.leading,spacing:12) {
-                        HStack { Text("DEIN APP-KATALOG").font(.caption2.weight(.bold)).tracking(3); Spacer(); Image(systemName:"sparkle").font(.title2) }
-                        Text("Deine Apps.\nDeine Quellen.").font(.system(size:36,weight:.heavy,design:.rounded)).tracking(-1)
-                        HStack(spacing:20) {
-                            metric("\(store.catalog.count)","Apps"); metric("\(store.sources.filter{$0.enabled}.count)","Quellen")
-                            Spacer()
-                            Button { adding = true } label: { Image(systemName:"plus").font(.title2.weight(.semibold)).frame(width:48,height:48).background(ink,in:Circle()).foregroundStyle(mint) }
-                        }
-                    }.padding(24).foregroundStyle(ink).background(mint,in:RoundedRectangle(cornerRadius:28)).padding(.bottom,24)
+                Text("Vault").font(.system(size:56,weight:.medium,design:.serif)).tracking(-3)
+                    .accessibilityAddTraits(.isHeader)
+                if !store.sources.isEmpty {
+                    Text("\(store.catalog.count) Apps · \(store.sources.filter{$0.enabled}.count) aktive Quellen").font(.subheadline).foregroundStyle(.secondary).padding(.top,3)
                 }
-                HStack {
-                    Text(savedOnly ? "Favoriten" : "Alle Apps").font(.title2.bold())
-                    Spacer()
-                    Button { savedOnly.toggle() } label: { Image(systemName:savedOnly ? "heart.fill" : "heart").font(.title3).padding(10) }
-                }.padding(.bottom,8)
-                if results.isEmpty {
-                    VStack(alignment:.leading,spacing:12) {
-                        Image(systemName:"square.stack").font(.largeTitle).foregroundStyle(mint)
-                        Text(search.isEmpty ? "Noch keine Apps" : "Keine Treffer").font(.headline)
-                        Text("Füge ein Repository hinzu oder ändere deine Suche.").font(.subheadline).foregroundStyle(.secondary)
-                        Button("Quelle hinzufügen"){adding = true}.buttonStyle(.borderedProminent).tint(mint).foregroundStyle(ink)
-                    }.padding(24).frame(maxWidth:.infinity,alignment:.leading).background(Color.white.opacity(0.05),in:RoundedRectangle(cornerRadius:22))
+                if store.sources.isEmpty {
+                    VStack(alignment:.leading,spacing:14) {
+                        Folio().frame(maxWidth:.infinity).frame(height:148)
+                        Text("Deine erste Quelle").font(.title2.weight(.semibold))
+                        Text("Verbinde ein Repository und durchstöbere seine Apps und Versionen.").foregroundStyle(.secondary)
+                        Button { adding = true } label:{Label("Quelle hinzufügen",systemImage:"plus").font(.headline).frame(maxWidth:.infinity).padding(.vertical,13).background(Palette.accent,in:Capsule()).foregroundStyle(Palette.onAccent)}.buttonStyle(.plain)
+                        Button("JSON-Datei importieren"){importing = true}.frame(maxWidth:.infinity,minHeight:44)
+                    }.padding(22).background(Palette.tile,in:RoundedRectangle(cornerRadius:26)).padding(.top,26)
+                } else {
+                    HStack {Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField("Apps suchen",text:$search).autocorrectionDisabled();if !search.isEmpty {Button{search=""}label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("Suche löschen")}}
+                        .padding(14).background(Palette.tile,in:RoundedRectangle(cornerRadius:15)).padding(.vertical,22)
+                    HStack {
+                        Text(search.isEmpty ? "Katalog" : "Suchergebnisse").font(.title2.weight(.semibold))
+                        Spacer()
+                        Menu { Picker("Sortierung",selection:$sortByDate){Text("Name").tag(false);Text("Zuletzt aktualisiert").tag(true)} } label:{Image(systemName:"arrow.up.arrow.down").frame(width:44,height:44)}.accessibilityLabel("Katalog sortieren")
+                    }
+                    ForEach(results){ a in
+                        NavigationLink {Detail(key:a.id,fallback:a)} label:{AppRow(entry:a)}.buttonStyle(.plain)
+                        Divider().padding(.leading,64)
+                    }
+                    if results.isEmpty {Text(search.isEmpty ? "In deinen aktiven Quellen sind noch keine Apps verfügbar." : "Keine Apps für „\(search)“ gefunden.").foregroundStyle(.secondary).padding(.vertical)}
                 }
-                ForEach(results) { a in
-                    NavigationLink { Detail(key:a.id, fallback:a) } label: { AppRow(entry:a) }.buttonStyle(.plain)
-                    Divider().padding(.leading,70)
-                }
-            }.padding(20)
-        }.background(ink.ignoresSafeArea()).navigationTitle("Vault").searchable(text:$search,prompt:"Apps, Entwickler, Quellen")
-        .refreshable { await store.refreshAll() }
-        .toolbar { ToolbarItem(placement:.navigationBarTrailing) { Button { Task { await store.refreshAll() } } label: { if store.refreshing { ProgressView() } else { Image(systemName:"arrow.clockwise") } } } }
-        .sheet(isPresented:$adding){ AddSource().environmentObject(store) }
+            }.padding(.horizontal,22).padding(.bottom,24)
+        }.background(Palette.paper.ignoresSafeArea()).navigationBarTitleDisplayMode(.inline)
+        .toolbar {ToolbarItem(placement:.navigationBarTrailing){if !store.sources.isEmpty {Button{adding=true}label:{Image(systemName:"plus.circle").font(.title3)}.accessibilityLabel("Quelle hinzufügen")}}}
+        .refreshable {await store.refreshAll()}
+        .sheet(isPresented:$adding){AddSource().environmentObject(store)}
+        .fileImporter(isPresented:$importing,allowedContentTypes:[.json]){if case .success(let url) = $0 {store.importFile(url)}}
     }
-    func metric(_ value:String,_ label:String) -> some View { VStack(alignment:.leading,spacing:2){Text(value).font(.title2.bold());Text(label).font(.caption.weight(.medium))} }
 }
 struct Detail: View {
     @EnvironmentObject var store: Store
@@ -398,18 +440,18 @@ struct Detail: View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
                 HStack(alignment:.top,spacing:18) {
-                    AppIcon(entry:app,dimension:92)
+                    AppIcon(entry:app,dimension:76)
                     VStack(alignment:.leading,spacing:5){
                         Text(app.name).font(.title.bold())
                         Text(app.developer).font(.subheadline).foregroundStyle(.secondary)
-                        Text("\(app.releases.count) Versionen verfügbar").font(.caption).foregroundStyle(mint)
+                        Text("\(app.releases.count) Versionen verfügbar").font(.caption).foregroundStyle(Palette.accent)
                     }
                     Spacer(minLength:0)
                     Button {store.toggleFavorite(key)} label:{Image(systemName:store.favorites.contains(key) ? "heart.fill":"heart").font(.title2)}
                 }
                 if let r = app.releases.first {
                     Button {store.download(r,name:app.name)} label: {
-                        HStack { Image(systemName:"arrow.down.circle.fill"); Text("Neueste Version · \(r.version)").fontWeight(.semibold); Spacer(); Image(systemName:"arrow.right") }.padding(16).foregroundStyle(ink).background(mint,in:RoundedRectangle(cornerRadius:16))
+                        HStack { Image(systemName:"arrow.down.circle.fill"); Text("Neueste Version · \(r.version)").fontWeight(.semibold); Spacer(); Image(systemName:"arrow.right") }.padding(16).foregroundStyle(Palette.onAccent).background(Palette.accent,in:RoundedRectangle(cornerRadius:16))
                     }.buttonStyle(.plain).disabled(store.activeDownload != nil)
                 }
                 if !app.summary.isEmpty { Text(app.summary).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled) }
@@ -419,20 +461,20 @@ struct Detail: View {
                         HStack {
                             VStack(alignment:.leading,spacing:5) {
                                 Text(r.version).font(.headline)
-                                Label(r.source,systemImage:"square.stack.3d.up").font(.caption).foregroundStyle(mint)
+                                Label(r.source,systemImage:"square.stack.3d.up").font(.caption).foregroundStyle(Palette.accent)
                                 if r.size > 0 {Text(ByteCountFormatter.string(fromByteCount:r.size,countStyle:.file)).font(.caption2).foregroundStyle(.secondary)}
                                 if !r.minimum.isEmpty {Text("iOS \(r.minimum)+").font(.caption2).foregroundStyle(.secondary)}
                                 if !r.date.isEmpty {Text(String(r.date.prefix(10))).font(.caption2).foregroundStyle(.secondary)}
                             }
                             Spacer()
-                            Button {store.download(r,name:app.name)} label:{Image(systemName:"arrow.down").font(.headline).frame(width:44,height:44).background(mint.opacity(0.15),in:Circle())}.disabled(store.activeDownload != nil)
+                            Button {store.download(r,name:app.name)} label:{Image(systemName:"arrow.down").font(.headline).frame(width:44,height:44).background(Palette.wash,in:Circle())}.disabled(store.activeDownload != nil)
                         }
                         if !r.notes.isEmpty { DisclosureGroup("Release-Notizen"){Text(r.notes).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)}.font(.caption) }
                         Button { UIPasteboard.general.string = r.url } label:{Label("Downloadlink kopieren",systemImage:"link").font(.caption2)}
-                    }.padding(16).background(Color.white.opacity(0.055),in:RoundedRectangle(cornerRadius:20))
+                    }.padding(16).background(Palette.tile,in:RoundedRectangle(cornerRadius:20))
                 }
             }.padding(20)
-        }.background(ink.ignoresSafeArea()).navigationTitle("App").navigationBarTitleDisplayMode(.inline)
+        }.background(Palette.paper.ignoresSafeArea()).navigationTitle("App").navigationBarTitleDisplayMode(.inline)
     }
 }
 struct SourcesView: View {
@@ -442,19 +484,19 @@ struct SourcesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
-                Text("Erweitere deinen Katalog mit Repository-JSONs und GitHub Releases.").foregroundStyle(.secondary)
-                Button { adding = true } label:{ Label("Neue Quelle",systemImage:"plus.circle.fill").font(.headline).frame(maxWidth:.infinity).padding(16).foregroundStyle(ink).background(mint,in:RoundedRectangle(cornerRadius:16)) }.buttonStyle(.plain)
-                Button { importing = true } label:{Label("JSON-Datei importieren",systemImage:"doc.badge.plus").frame(maxWidth:.infinity).padding(14).background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:16))}.buttonStyle(.plain)
-                HStack {Text("Repositories").font(.title2.bold()); Spacer(); Text("\(store.sources.count)").font(.headline).foregroundStyle(.secondary)}
+                Text("Verbinde ein GitHub-Repository oder importiere eine JSON-Quelle.").foregroundStyle(.secondary)
+                Button { adding = true } label:{ Label("Neue Quelle",systemImage:"plus.circle.fill").font(.headline).frame(maxWidth:.infinity).padding(16).foregroundStyle(Palette.onAccent).background(Palette.accent,in:RoundedRectangle(cornerRadius:16)) }.buttonStyle(.plain)
+                Button { importing = true } label:{Label("JSON-Datei importieren",systemImage:"doc.badge.plus").frame(maxWidth:.infinity).padding(14).background(Palette.tile,in:RoundedRectangle(cornerRadius:16))}.buttonStyle(.plain)
+                HStack {Text("Deine Quellen").font(.title2.bold()); Spacer(); Text("\(store.sources.count)").font(.headline).foregroundStyle(.secondary)}
                 if store.sources.isEmpty {Text("Noch keine Quellen gespeichert.").foregroundStyle(.secondary).padding(.vertical,20)}
                 ForEach(store.sources) { s in
                     VStack(alignment:.leading,spacing:12) {
                         HStack(alignment:.top) {
-                            Image(systemName:"shippingbox.fill").foregroundStyle(mint).frame(width:42,height:42).background(mint.opacity(0.12),in:RoundedRectangle(cornerRadius:12))
+                            Image(systemName:"shippingbox.fill").foregroundStyle(Palette.accent).frame(width:42,height:42).background(Palette.wash,in:RoundedRectangle(cornerRadius:12))
                             VStack(alignment:.leading,spacing:4){
                                 Text(s.name).font(.headline)
                                 Text(s.url).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                                Text(s.error ?? (s.local ? "Lokale Datei · \(s.entries.count) Apps" : "\(s.entries.count) Apps")).font(.caption).foregroundStyle(s.error == nil ? mint : .orange)
+                                Text(s.error ?? (s.local ? "Lokale Datei · \(s.entries.count) Apps" : "\(s.entries.count) Apps")).font(.caption).foregroundStyle(s.error == nil ? Palette.accent : .orange)
                             }
                             Spacer()
                             Toggle("Aktiv",isOn:Binding(get:{store.sources.first(where:{$0.id == s.id})?.enabled ?? false},set:{_ in store.toggle(s.id)})).labelsHidden()
@@ -466,10 +508,10 @@ struct SourcesView: View {
                             Spacer()
                             Button(role:.destructive){store.remove(s.id)}label:{Image(systemName:"trash")}
                         }.font(.caption)
-                    }.padding(16).background(Color.white.opacity(0.055),in:RoundedRectangle(cornerRadius:20))
+                    }.padding(16).background(Palette.tile,in:RoundedRectangle(cornerRadius:20))
                 }
             }.padding(20)
-        }.background(ink.ignoresSafeArea()).navigationTitle("Quellen")
+        }.background(Palette.paper.ignoresSafeArea()).navigationTitle("Quellen")
         .refreshable {await store.refreshAll()}
         .sheet(isPresented:$adding){AddSource().environmentObject(store)}
         .fileImporter(isPresented:$importing,allowedContentTypes:[.json]){r in
@@ -491,14 +533,14 @@ struct AddSource: View {
                     TextField("https://…/repo.json",text:$url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Aus Zwischenablage einsetzen"){url = UIPasteboard.general.string ?? ""}
                     Toggle("GitHub-Vorabversionen",isOn:$beta)
-                } header:{Text("Repository")} footer:{Text("Unterstützt HTTPS-Repository-JSONs (AltStore/SideStore-kompatibel) und öffentliche GitHub-Projekte. Zugriffssperren werden nicht umgangen.")}
+                } header:{Text("Repository")} footer:{Text("Unterstützt HTTPS-Repository-JSONs (AltStore/SideStore-kompatibel) und öffentliche GitHub-Projekte.")}
                 Section("Open-Source-Beispiele") {
                     Button("UTM"){url = "https://github.com/utmapp/UTM"}
                     Button("LiveContainer"){url = "https://github.com/LiveContainer/LiveContainer"}
                     Button("SideStore"){url = "https://github.com/SideStore/SideStore"}
                 }
                 Section { Button {working = true; Task {let ok = await store.add(url,beta:beta); working = false; if ok {dismiss()}}} label:{HStack{Spacer(); if working {ProgressView()}else{Text("Quelle hinzufügen").fontWeight(.semibold)};Spacer()}}.disabled(working || url.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) }
-            }.navigationTitle("Neue Quelle").navigationBarTitleDisplayMode(.inline).toolbar {ToolbarItem(placement:.cancellationAction){Button("Schließen"){dismiss()}}}
+            }.scrollContentBackground(.hidden).background(Palette.paper).navigationTitle("Neue Quelle").navigationBarTitleDisplayMode(.inline).toolbar {ToolbarItem(placement:.cancellationAction){Button("Schließen"){dismiss()}}}
         }
     }
 }
@@ -510,26 +552,26 @@ struct LibraryView: View {
             VStack(alignment:.leading,spacing:16) {
                 Picker("Ansicht",selection:$selected){Text("Downloads").tag(0);Text("Favoriten").tag(1)}.pickerStyle(.segmented)
                 if selected == 0 {
-                    Text("Lokal gespeichert").font(.title2.bold())
+                    Text("Auf diesem Gerät").font(.title2.bold())
                     if store.downloads.isEmpty {Text("Deine heruntergeladenen IPA-Dateien erscheinen hier.").foregroundStyle(.secondary)}
                     ForEach(store.downloads){ d in
                         HStack(spacing:12){
-                            Image(systemName:"doc.zipper").font(.title2).foregroundStyle(mint)
+                            Image(systemName:"doc.zipper").font(.title2).foregroundStyle(Palette.accent)
                             VStack(alignment:.leading,spacing:4){
                                 Text(d.name).font(.headline)
                                 Text("\(d.version) · \(ByteCountFormatter.string(fromByteCount:d.size,countStyle:.file))").font(.caption).foregroundStyle(.secondary)
-                                Text(d.source).font(.caption2).foregroundStyle(mint)
+                                Text(d.source).font(.caption2).foregroundStyle(Palette.accent)
                             }
                             Spacer()
                             Button{if FileManager.default.fileExists(atPath:store.file(d).path){store.share = store.file(d)}else{store.message = "Datei fehlt."}}label:{Image(systemName:"square.and.arrow.up")}
                             Button(role:.destructive){store.delete(d)}label:{Image(systemName:"trash")}
-                        }.padding(14).background(Color.white.opacity(0.055),in:RoundedRectangle(cornerRadius:16))
+                        }.padding(14).background(Palette.tile,in:RoundedRectangle(cornerRadius:16))
                     }
                 } else {
                     if store.catalog.filter({store.favorites.contains($0.id)}).isEmpty {Text("Noch keine Favoriten.").foregroundStyle(.secondary)}
                     ForEach(store.catalog.filter{store.favorites.contains($0.id)}){a in NavigationLink{Detail(key:a.id,fallback:a)}label:{AppRow(entry:a)}.buttonStyle(.plain);Divider()}
                 }
             }.padding(20)
-        }.background(ink.ignoresSafeArea()).navigationTitle("Mediathek")
+        }.background(Palette.paper.ignoresSafeArea()).navigationTitle("Mediathek")
     }
 }
