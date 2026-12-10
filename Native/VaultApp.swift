@@ -487,11 +487,11 @@ struct AddSource: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Repository") {
+                Section {
                     TextField("https://…/repo.json",text:$url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Aus Zwischenablage einsetzen"){url = UIPasteboard.general.string ?? ""}
                     Toggle("GitHub-Vorabversionen",isOn:$beta)
-                } footer:{Text("Unterstützt HTTPS-Repository-JSONs (AltStore/SideStore-kompatibel) und öffentliche GitHub-Projekte. Zugriffssperren werden nicht umgangen.")}
+                } header:{Text("Repository")} footer:{Text("Unterstützt HTTPS-Repository-JSONs (AltStore/SideStore-kompatibel) und öffentliche GitHub-Projekte. Zugriffssperren werden nicht umgangen.")}
                 Section("Open-Source-Beispiele") {
                     Button("UTM"){url = "https://github.com/utmapp/UTM"}
                     Button("LiveContainer"){url = "https://github.com/LiveContainer/LiveContainer"}
