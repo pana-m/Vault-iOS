@@ -31,6 +31,7 @@ struct Entry: Codable, Hashable, Identifiable {
     var icon: String
     var summary: String
     var releases: [Release]
+    var genre: String? = nil
     var id: String { key }
 }
 struct SavedDownload: Codable, Identifiable {
@@ -95,7 +96,7 @@ enum Parser {
                 return r
             }
             guard !releases.isEmpty else { return nil }
-            return Entry(key: key, name: name, developer: dev, icon: https(str(app,"iconURL","iconUrl","icon"),base: base) ?? "", summary: str(app,"localizedDescription","description","subtitle"), releases: releases)
+            return Entry(key: key, name: name, developer: dev, icon: https(str(app,"iconURL","iconUrl","icon"),base: base) ?? "", summary: str(app,"localizedDescription","description","subtitle"), releases: releases, genre: ([str(app,"category","genre","primaryGenreName","genreName")] + (app["categories"] as? [String] ?? []) + (app["genres"] as? [String] ?? [])).joined(separator:" "))
         }
         result.updated = Date()
         result.error = nil
@@ -153,6 +154,7 @@ enum Parser {
                 if var e = grouped[a.key] {
                     var seen = Set(e.releases.map(\.id))
                     e.releases += a.releases.filter { seen.insert($0.id).inserted }
+                    if (e.genre ?? "").trimmingCharacters(in:.whitespaces).isEmpty { e.genre = a.genre }
                     if e.icon.isEmpty { e.icon = a.icon }
                     if e.summary.isEmpty { e.summary = a.summary }
                     grouped[a.key] = e
@@ -285,7 +287,9 @@ struct Root: View {
     @EnvironmentObject var store: Store
     var body: some View {
         TabView {
-            NavigationStack { Explore() }.tabItem { Label("Entdecken",systemImage:"square.grid.2x2") }
+            NavigationStack { CatalogScreen(games:false) }.tabItem { Label("Apps",systemImage:"square.grid.2x2.fill") }
+            NavigationStack { CatalogScreen(games:true) }.tabItem { Label("Spiele",systemImage:"gamecontroller.fill") }
+            NavigationStack { ChartsScreen() }.tabItem { Label("Angesagt",systemImage:"chart.line.uptrend.xyaxis") }
             NavigationStack { SourcesView() }.tabItem { Label("Quellen",systemImage:"square.stack.3d.up") }
             NavigationStack { LibraryView() }.tabItem { Label("Mediathek",systemImage:"tray.full") }
         }
@@ -304,44 +308,18 @@ struct ShareView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems:[url],applicationActivities:nil) }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
-private enum Palette {
+enum Palette {
     static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { traits in
             let rgb = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(red:CGFloat((rgb >> 16) & 255)/255, green:CGFloat((rgb >> 8) & 255)/255, blue:CGFloat(rgb & 255)/255, alpha:1)
         })
     }
-    static let paper = adaptive(0xF7F6F2,0x151619)
-    static let tile = adaptive(0xFFFFFF,0x222328)
-    static let accent = adaptive(0x4A4298,0xC2B9FF)
-    static let wash = adaptive(0xEAE6FB,0x343043)
-    static let onAccent = adaptive(0xFFFFFF,0x201B36)
-}
-struct Folio: View {
-    var body: some View {
-        Canvas { context,size in
-            let s = min(size.width/180,size.height/130)
-            context.translateBy(x:(size.width-180*s)/2,y:(size.height-130*s)/2)
-            context.scaleBy(x:s,y:s)
-            for layer in 0..<4 {
-                let y = CGFloat(3-layer)*11
-                var sheet = Path()
-                sheet.move(to:CGPoint(x:14,y:48+y))
-                sheet.addLine(to:CGPoint(x:91,y:10+y))
-                sheet.addQuadCurve(to:CGPoint(x:100,y:10+y),control:CGPoint(x:96,y:7+y))
-                sheet.addLine(to:CGPoint(x:166,y:41+y))
-                sheet.addQuadCurve(to:CGPoint(x:166,y:48+y),control:CGPoint(x:172,y:45+y))
-                sheet.addLine(to:CGPoint(x:91,y:86+y))
-                sheet.addQuadCurve(to:CGPoint(x:81,y:86+y),control:CGPoint(x:86,y:89+y))
-                sheet.addLine(to:CGPoint(x:14,y:55+y))
-                sheet.addQuadCurve(to:CGPoint(x:14,y:48+y),control:CGPoint(x:7,y:51+y))
-                context.fill(sheet,with:.color([Color(red:0.36,green:0.31,blue:0.56),Color(red:0.56,green:0.49,blue:0.78),Color(red:0.75,green:0.70,blue:0.94),Color(red:0.90,green:0.87,blue:1)][layer]))
-            }
-            var mark = Path()
-            mark.move(to:CGPoint(x:66,y:44)); mark.addLine(to:CGPoint(x:85,y:57)); mark.addLine(to:CGPoint(x:113,y:31))
-            context.stroke(mark,with:.color(Color(red:0.24,green:0.20,blue:0.38)),style:StrokeStyle(lineWidth:5,lineCap:.round,lineJoin:.round))
-        }.accessibilityHidden(true)
-    }
+    static let paper = adaptive(0xF1F4F4,0x0B1113)
+    static let tile = adaptive(0xFFFFFF,0x192225)
+    static let accent = adaptive(0xAC390B,0xFF935C)
+    static let wash = adaptive(0xFFE5D3,0x452B20)
+    static let onAccent = adaptive(0xFFFFFF,0x231409)
 }
 struct AppIcon: View {
     var entry: Entry
@@ -373,61 +351,6 @@ struct AppRow: View {
             }
             Image(systemName:"chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
         }.padding(.vertical,10).contentShape(Rectangle())
-    }
-}
-struct Explore: View {
-    @EnvironmentObject var store: Store
-    @State private var search = ""
-    @State private var adding = false
-    @State private var importing = false
-    @State private var sortByDate = false
-    var results: [Entry] {
-        let q = search.trimmingCharacters(in:.whitespacesAndNewlines)
-        let filtered = store.catalog.filter { a in
-            q.isEmpty || ([a.name,a.developer,a.key] + a.releases.map(\.source)).joined(separator:" ").localizedCaseInsensitiveContains(q)
-        }
-        guard sortByDate else { return filtered }
-        return filtered.sorted {
-            let lhs = $0.releases.map(\.date).max() ?? "", rhs = $1.releases.map(\.date).max() ?? ""
-            return lhs == rhs ? $0.name < $1.name : lhs > rhs
-        }
-    }
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment:.leading,spacing:0) {
-                Text("Vault").font(.system(size:56,weight:.medium,design:.serif)).tracking(-3)
-                    .accessibilityAddTraits(.isHeader)
-                if !store.sources.isEmpty {
-                    Text("\(store.catalog.count) Apps · \(store.sources.filter{$0.enabled}.count) aktive Quellen").font(.subheadline).foregroundStyle(.secondary).padding(.top,3)
-                }
-                if store.sources.isEmpty {
-                    VStack(alignment:.leading,spacing:14) {
-                        Folio().frame(maxWidth:.infinity).frame(height:148)
-                        Text("Deine erste Quelle").font(.title2.weight(.semibold))
-                        Text("Verbinde ein Repository und durchstöbere seine Apps und Versionen.").foregroundStyle(.secondary)
-                        Button { adding = true } label:{Label("Quelle hinzufügen",systemImage:"plus").font(.headline).frame(maxWidth:.infinity).padding(.vertical,13).background(Palette.accent,in:Capsule()).foregroundStyle(Palette.onAccent)}.buttonStyle(.plain)
-                        Button("JSON-Datei importieren"){importing = true}.frame(maxWidth:.infinity,minHeight:44)
-                    }.padding(22).background(Palette.tile,in:RoundedRectangle(cornerRadius:26)).padding(.top,26)
-                } else {
-                    HStack {Image(systemName:"magnifyingglass").foregroundStyle(.secondary);TextField("Apps suchen",text:$search).autocorrectionDisabled();if !search.isEmpty {Button{search=""}label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("Suche löschen")}}
-                        .padding(14).background(Palette.tile,in:RoundedRectangle(cornerRadius:15)).padding(.vertical,22)
-                    HStack {
-                        Text(search.isEmpty ? "Katalog" : "Suchergebnisse").font(.title2.weight(.semibold))
-                        Spacer()
-                        Menu { Picker("Sortierung",selection:$sortByDate){Text("Name").tag(false);Text("Zuletzt aktualisiert").tag(true)} } label:{Image(systemName:"arrow.up.arrow.down").frame(width:44,height:44)}.accessibilityLabel("Katalog sortieren")
-                    }
-                    ForEach(results){ a in
-                        NavigationLink {Detail(key:a.id,fallback:a)} label:{AppRow(entry:a)}.buttonStyle(.plain)
-                        Divider().padding(.leading,64)
-                    }
-                    if results.isEmpty {Text(search.isEmpty ? "In deinen aktiven Quellen sind noch keine Apps verfügbar." : "Keine Apps für „\(search)“ gefunden.").foregroundStyle(.secondary).padding(.vertical)}
-                }
-            }.padding(.horizontal,22).padding(.bottom,24)
-        }.background(Palette.paper.ignoresSafeArea()).navigationBarTitleDisplayMode(.inline)
-        .toolbar {ToolbarItem(placement:.navigationBarTrailing){if !store.sources.isEmpty {Button{adding=true}label:{Image(systemName:"plus.circle").font(.title3)}.accessibilityLabel("Quelle hinzufügen")}}}
-        .refreshable {await store.refreshAll()}
-        .sheet(isPresented:$adding){AddSource().environmentObject(store)}
-        .fileImporter(isPresented:$importing,allowedContentTypes:[.json]){if case .success(let url) = $0 {store.importFile(url)}}
     }
 }
 struct Detail: View {

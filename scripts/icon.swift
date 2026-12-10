@@ -4,11 +4,11 @@ let folder = URL(fileURLWithPath:"Native/Assets.xcassets/AppIcon.appiconset",isD
 try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
 let image = NSImage(size:NSSize(width:1024,height:1024))
 image.lockFocus()
-NSColor(red:0.14,green:0.12,blue:0.20,alpha:1).setFill()
+NSColor(red:0.055,green:0.085,blue:0.095,alpha:1).setFill()
 NSBezierPath(rect:NSRect(x:0,y:0,width:1024,height:1024)).fill()
 for layer in 0..<4 {
     let y = CGFloat(layer)*58
-    let shades = [(0.36,0.31,0.56),(0.56,0.49,0.78),(0.75,0.70,0.94),(0.90,0.87,1.0)]
+    let shades = [(0.47,0.18,0.08),(0.70,0.25,0.09),(0.94,0.41,0.16),(1.0,0.61,0.33)]
     let c = shades[layer]
     NSColor(red:CGFloat(c.0),green:CGFloat(c.1),blue:CGFloat(c.2),alpha:1).setFill()
     let card = NSBezierPath()
@@ -26,7 +26,7 @@ mark.line(to:NSPoint(x:641,y:665))
 mark.lineWidth = 28
 mark.lineCapStyle = .round
 mark.lineJoinStyle = .round
-NSColor(red:0.24,green:0.20,blue:0.38,alpha:1).setStroke()
+NSColor(red:0.16,green:0.10,blue:0.07,alpha:1).setStroke()
 mark.stroke()
 image.unlockFocus()
 let bitmap = NSBitmapImageRep(data:image.tiffRepresentation!)!
