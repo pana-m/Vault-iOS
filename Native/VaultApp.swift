@@ -376,9 +376,10 @@ struct Detail: View {
                     Button {store.toggleFavorite(key)} label:{Image(systemName:store.favorites.contains(key) ? "heart.fill":"heart").font(.title2)}
                 }
                 if let r = app.releases.first {
-                    Button {store.download(r,name:app.name)} label: {
-                        HStack { Image(systemName:"arrow.down.circle.fill"); Text("Neueste Version · \(r.version)").fontWeight(.semibold); Spacer(); Image(systemName:"arrow.right") }.padding(16).foregroundStyle(Palette.onAccent).background(Palette.accent,in:RoundedRectangle(cornerRadius:16))
-                    }.buttonStyle(.plain).disabled(store.activeDownload != nil)
+                    VStack(alignment:.leading,spacing:10) {
+                        Text("Neueste Version · \(r.version)").font(.subheadline.weight(.semibold))
+                        releaseActions(r)
+                    }
                 }
                 if !app.summary.isEmpty { Text(app.summary).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled) }
                 HStack {Text("Versionen").font(.title2.bold()); Spacer(); Menu { Button("Alle"){filter = "Alle"}; ForEach(Array(Set(app.releases.map(\.source))).sorted(),id:\.self){s in Button(s){filter = s}} } label:{Label(filter,systemImage:"line.3.horizontal.decrease.circle").font(.caption)} }
@@ -393,8 +394,9 @@ struct Detail: View {
                                 if !r.date.isEmpty {Text(String(r.date.prefix(10))).font(.caption2).foregroundStyle(.secondary)}
                             }
                             Spacer()
-                            Button {store.download(r,name:app.name)} label:{Image(systemName:"arrow.down").font(.headline).frame(width:44,height:44).background(Palette.wash,in:Circle())}.disabled(store.activeDownload != nil)
+
                         }
+                        releaseActions(r)
                         if !r.notes.isEmpty { DisclosureGroup("Release-Notizen"){Text(r.notes).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)}.font(.caption) }
                         Button { UIPasteboard.general.string = r.url } label:{Label("Downloadlink kopieren",systemImage:"link").font(.caption2)}
                     }.padding(16).vaultGlass(20)
@@ -402,6 +404,46 @@ struct Detail: View {
             }.padding(20)
         }.background(StudioBackdrop()).navigationTitle("App").navigationBarTitleDisplayMode(.inline)
     }
+    @ViewBuilder private func releaseActions(_ release: Release) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing:8) { actionButtons(release) }
+            VStack(alignment:.leading,spacing:8) { actionButtons(release) }
+        }
+    }
+
+    @ViewBuilder private func actionButtons(_ release: Release) -> some View {
+        Button { openLiveContainer(release) } label: {
+            Label("In LiveContainer laden",systemImage:"arrow.up.forward.app")
+                .font(.subheadline.weight(.semibold)).fixedSize(horizontal:true,vertical:false)
+                .padding(.horizontal,12).frame(minHeight:44)
+                .foregroundStyle(Palette.onAccent).background(Palette.accent,in:Capsule())
+        }.buttonStyle(.plain)
+        Button { store.download(release,name:app.name) } label: {
+            Label("IPA speichern",systemImage:"arrow.down.to.line")
+                .font(.subheadline).padding(.horizontal,12).frame(minHeight:44).vaultGlass(22,true)
+        }.buttonStyle(.plain).disabled(store.activeDownload != nil)
+    }
+
+    private func openLiveContainer(_ release: Release) {
+        guard let source = Parser.https(release.url) else {
+            store.message = "Die Quelle enthält keinen gültigen HTTPS-Downloadlink."
+            return
+        }
+        var link = URLComponents()
+        link.scheme = "livecontainer"
+        link.host = "install"
+        link.queryItems = [URLQueryItem(name:"url",value:source)]
+        guard let url = link.url else {
+            store.message = "Der Link für LiveContainer konnte nicht erstellt werden."
+            return
+        }
+        UIApplication.shared.open(url,options:[:]) { opened in
+            if !opened {
+                store.message = "LiveContainer konnte nicht geöffnet werden. Prüfe, ob die App installiert ist, oder wähle „IPA speichern“."
+            }
+        }
+    }
+
 }
 struct SourcesView: View {
     @EnvironmentObject var store: Store
