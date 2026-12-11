@@ -125,6 +125,7 @@ enum Parser {
     @Published var favorites: Set<String> = []
     @Published var downloads: [SavedDownload] = []
     @Published var catalog: [Entry] = []
+    @Published var pulse: [Pulse] = []
     @Published var busy: Set<UUID> = []
     @Published var refreshing = false
     @Published var message: String? = nil
@@ -169,6 +170,7 @@ enum Parser {
             }
             return a
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        pulse = Pulse.rank(catalog)
     }
     func persist() {
         do { try JSONEncoder().encode(sources).write(to:cache,options:.atomic) }
@@ -281,7 +283,7 @@ enum Parser {
 
 @main struct VaultApp: App {
     @StateObject private var store = Store()
-    var body: some Scene { WindowGroup { Root().environmentObject(store).tint(Palette.accent) } }
+    var body: some Scene { WindowGroup { Root().environmentObject(store).tint(Palette.accent).preferredColorScheme(.dark) } }
 }
 struct Root: View {
     @EnvironmentObject var store: Store
@@ -309,17 +311,11 @@ struct ShareView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 enum Palette {
-    static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(UIColor { traits in
-            let rgb = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red:CGFloat((rgb >> 16) & 255)/255, green:CGFloat((rgb >> 8) & 255)/255, blue:CGFloat(rgb & 255)/255, alpha:1)
-        })
-    }
-    static let paper = adaptive(0xF1F4F4,0x0B1113)
-    static let tile = adaptive(0xFFFFFF,0x192225)
-    static let accent = adaptive(0xAC390B,0xFF935C)
-    static let wash = adaptive(0xFFE5D3,0x452B20)
-    static let onAccent = adaptive(0xFFFFFF,0x231409)
+    static let paper = Color.black
+    static let tile = Color(white:0.11)
+    static let accent = Color.white
+    static let wash = Color(white:0.16)
+    static let onAccent = Color.black
 }
 struct AppIcon: View {
     var entry: Entry
@@ -330,7 +326,7 @@ struct AppIcon: View {
             Text(String(entry.name.prefix(1))).font(.system(size:dimension*0.52,weight:.medium,design:.serif)).foregroundStyle(Palette.accent)
             if let url = URL(string:entry.icon), !entry.icon.isEmpty {
                 AsyncImage(url:url) { phase in
-                    if case .success(let image) = phase { image.resizable().scaledToFill() }
+                    if case .success(let image) = phase { image.resizable().scaledToFill().saturation(0) }
                 }
             }
         }.frame(width:dimension,height:dimension).clipShape(RoundedRectangle(cornerRadius:dimension*0.25,style:.continuous)).accessibilityHidden(true)
@@ -394,10 +390,10 @@ struct Detail: View {
                         }
                         if !r.notes.isEmpty { DisclosureGroup("Release-Notizen"){Text(r.notes).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)}.font(.caption) }
                         Button { UIPasteboard.general.string = r.url } label:{Label("Downloadlink kopieren",systemImage:"link").font(.caption2)}
-                    }.padding(16).background(Palette.tile,in:RoundedRectangle(cornerRadius:20))
+                    }.padding(16).vaultGlass(20)
                 }
             }.padding(20)
-        }.background(Palette.paper.ignoresSafeArea()).navigationTitle("App").navigationBarTitleDisplayMode(.inline)
+        }.background(StudioBackdrop()).navigationTitle("App").navigationBarTitleDisplayMode(.inline)
     }
 }
 struct SourcesView: View {
@@ -407,9 +403,11 @@ struct SourcesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
-                Text("Verbinde ein GitHub-Repository oder importiere eine JSON-Quelle.").foregroundStyle(.secondary)
+                NavigationLink {SourceDiscovery()} label:{
+                    HStack {Image(systemName:"safari");Text("Quellen entdecken").font(.headline);Spacer();Image(systemName:"chevron.right")}.padding(18).vaultGlass(22,true)
+                }.buttonStyle(.plain)
                 Button { adding = true } label:{ Label("Neue Quelle",systemImage:"plus.circle.fill").font(.headline).frame(maxWidth:.infinity).padding(16).foregroundStyle(Palette.onAccent).background(Palette.accent,in:RoundedRectangle(cornerRadius:16)) }.buttonStyle(.plain)
-                Button { importing = true } label:{Label("JSON-Datei importieren",systemImage:"doc.badge.plus").frame(maxWidth:.infinity).padding(14).background(Palette.tile,in:RoundedRectangle(cornerRadius:16))}.buttonStyle(.plain)
+                Button { importing = true } label:{Label("JSON-Datei importieren",systemImage:"doc.badge.plus").frame(maxWidth:.infinity).padding(14).vaultGlass(16)}.buttonStyle(.plain)
                 HStack {Text("Deine Quellen").font(.title2.bold()); Spacer(); Text("\(store.sources.count)").font(.headline).foregroundStyle(.secondary)}
                 if store.sources.isEmpty {Text("Noch keine Quellen gespeichert.").foregroundStyle(.secondary).padding(.vertical,20)}
                 ForEach(store.sources) { s in
@@ -419,22 +417,22 @@ struct SourcesView: View {
                             VStack(alignment:.leading,spacing:4){
                                 Text(s.name).font(.headline)
                                 Text(s.url).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                                Text(s.error ?? (s.local ? "Lokale Datei · \(s.entries.count) Apps" : "\(s.entries.count) Apps")).font(.caption).foregroundStyle(s.error == nil ? Palette.accent : .orange)
+                                Text(s.error ?? (s.local ? "Lokale Datei · \(s.entries.count) Apps" : "\(s.entries.count) Apps")).font(.caption).foregroundStyle(s.error == nil ? Color.secondary : Color.primary)
                             }
                             Spacer()
-                            Toggle("Aktiv",isOn:Binding(get:{store.sources.first(where:{$0.id == s.id})?.enabled ?? false},set:{_ in store.toggle(s.id)})).labelsHidden()
+                            Toggle("Aktiv",isOn:Binding(get:{store.sources.first(where:{$0.id == s.id})?.enabled ?? false},set:{_ in store.toggle(s.id)})).labelsHidden().tint(Color(white:0.52))
                         }
                         HStack {
                             if !s.local {
                                 Button {Task{await store.refresh(s.id)}} label:{if store.busy.contains(s.id){ProgressView()}else{Label("Aktualisieren",systemImage:"arrow.clockwise")}}.disabled(store.busy.contains(s.id))
                             }
                             Spacer()
-                            Button(role:.destructive){store.remove(s.id)}label:{Image(systemName:"trash")}
+                            Button{store.remove(s.id)}label:{Image(systemName:"trash")}
                         }.font(.caption)
-                    }.padding(16).background(Palette.tile,in:RoundedRectangle(cornerRadius:20))
+                    }.padding(16).vaultGlass(20)
                 }
             }.padding(20)
-        }.background(Palette.paper.ignoresSafeArea()).navigationTitle("Quellen")
+        }.background(StudioBackdrop()).navigationTitle("Quellen")
         .refreshable {await store.refreshAll()}
         .sheet(isPresented:$adding){AddSource().environmentObject(store)}
         .fileImporter(isPresented:$importing,allowedContentTypes:[.json]){r in
@@ -463,7 +461,7 @@ struct AddSource: View {
                     Button("SideStore"){url = "https://github.com/SideStore/SideStore"}
                 }
                 Section { Button {working = true; Task {let ok = await store.add(url,beta:beta); working = false; if ok {dismiss()}}} label:{HStack{Spacer(); if working {ProgressView()}else{Text("Quelle hinzufügen").fontWeight(.semibold)};Spacer()}}.disabled(working || url.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) }
-            }.scrollContentBackground(.hidden).background(Palette.paper).navigationTitle("Neue Quelle").navigationBarTitleDisplayMode(.inline).toolbar {ToolbarItem(placement:.cancellationAction){Button("Schließen"){dismiss()}}}
+            }.scrollContentBackground(.hidden).background(StudioBackdrop()).navigationTitle("Neue Quelle").navigationBarTitleDisplayMode(.inline).toolbar {ToolbarItem(placement:.cancellationAction){Button("Schließen"){dismiss()}}}
         }
     }
 }
@@ -487,14 +485,14 @@ struct LibraryView: View {
                             }
                             Spacer()
                             Button{if FileManager.default.fileExists(atPath:store.file(d).path){store.share = store.file(d)}else{store.message = "Datei fehlt."}}label:{Image(systemName:"square.and.arrow.up")}
-                            Button(role:.destructive){store.delete(d)}label:{Image(systemName:"trash")}
-                        }.padding(14).background(Palette.tile,in:RoundedRectangle(cornerRadius:16))
+                            Button{store.delete(d)}label:{Image(systemName:"trash")}
+                        }.padding(14).vaultGlass(16)
                     }
                 } else {
                     if store.catalog.filter({store.favorites.contains($0.id)}).isEmpty {Text("Noch keine Favoriten.").foregroundStyle(.secondary)}
                     ForEach(store.catalog.filter{store.favorites.contains($0.id)}){a in NavigationLink{Detail(key:a.id,fallback:a)}label:{AppRow(entry:a)}.buttonStyle(.plain);Divider()}
                 }
             }.padding(20)
-        }.background(Palette.paper.ignoresSafeArea()).navigationTitle("Mediathek")
+        }.background(StudioBackdrop()).navigationTitle("Mediathek")
     }
 }
