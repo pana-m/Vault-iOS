@@ -25,17 +25,17 @@ struct CatalogScreen: View {
     @State private var shelf: Shelf?
     @State private var search = ""
     @State private var adding = false
-    @State private var byDate = false
+    @State private var byDate = true
     @AppStorage("vault.compactGrid") private var grid = true
     var body: some View {
-        let items = store.catalog.filter{Shelf.classify($0).isGaming == games}
+        let items = (byDate ? store.newestFirst : store.catalog).filter{Shelf.classify($0).isGaming == games}
         let choices = Shelf.allCases.filter{ candidate in items.contains{Shelf.classify($0) == candidate} }
         let visibleShelf = shelf.flatMap{choices.contains($0) ? $0 : nil}
         let q = search.trimmingCharacters(in:.whitespacesAndNewlines)
         let filtered = items.filter{ a in
             (visibleShelf == nil || Shelf.classify(a) == visibleShelf) && (q.isEmpty || ([a.name,a.developer,a.key] + a.releases.map(\.source)).joined(separator:" ").localizedCaseInsensitiveContains(q))
         }
-        let results = byDate ? filtered.sorted{($0.releases.map(\.date).max() ?? "") > ($1.releases.map(\.date).max() ?? "")} : filtered
+        let results = filtered
         ScrollView {
             LazyVStack(alignment:.leading,spacing:16){
                 Cover(title:games ? "Spiele" : "Apps",caption:"\(items.count) in deinem Katalog",game:games)
@@ -43,7 +43,7 @@ struct CatalogScreen: View {
                     HStack {Image(systemName:"magnifyingglass");TextField(games ? "Spiele suchen" : "Apps suchen",text:$search).autocorrectionDisabled();if !search.isEmpty {Button{search=""}label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("Suche löschen")}}.padding(14).vaultGlass(14)
                     ScrollView(.horizontal,showsIndicators:false){HStack{chip("Alle",nil,visibleShelf);ForEach(choices,id:\.self){c in chip(c.rawValue,c,visibleShelf)}}}
                 }
-                HStack {Text("Deine Sammlung").font(.title2.bold());Spacer();Button{grid.toggle()}label:{Image(systemName:grid ? "list.bullet":"square.grid.2x2").frame(width:44,height:44).vaultGlass(22,true)}.accessibilityLabel("Ansicht wechseln");Menu {Picker("Sortierung",selection:$byDate){Text("Name").tag(false);Text("Neueste Version").tag(true)}}label:{Image(systemName:"arrow.up.arrow.down").frame(width:44,height:44)}.accessibilityLabel("Sortieren")}
+                HStack {Text("Deine Sammlung").font(.title2.bold());Spacer();Button{grid.toggle()}label:{Image(systemName:grid ? "list.bullet":"square.grid.2x2").frame(width:44,height:44).vaultGlass(22,true)}.accessibilityLabel("Ansicht wechseln");Menu {Picker("Sortierung",selection:$byDate){Text("Name").tag(false);Text("Neueste Veröffentlichung").tag(true)}}label:{Image(systemName:"arrow.up.arrow.down").frame(width:44,height:44)}.accessibilityLabel("Sortieren")}
                 if results.isEmpty {
                     VStack(alignment:.leading,spacing:12) {
                         Text(items.isEmpty ? (games ? "Hier erscheinen Spiele und Emulatoren aus deinen Quellen." : "Füge deine erste App-Quelle hinzu.") : "Keine Treffer für diese Auswahl.").foregroundStyle(.secondary)

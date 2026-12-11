@@ -125,6 +125,7 @@ enum Parser {
     @Published var favorites: Set<String> = []
     @Published var downloads: [SavedDownload] = []
     @Published var catalog: [Entry] = []
+    @Published var newestFirst: [Entry] = []
     @Published var pulse: [Pulse] = []
     @Published var busy: Set<UUID> = []
     @Published var refreshing = false
@@ -170,6 +171,7 @@ enum Parser {
             }
             return a
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        newestFirst = ReleaseChronology.sorted(catalog)
         pulse = Pulse.rank(catalog)
     }
     func persist() {
@@ -319,14 +321,19 @@ enum Palette {
 }
 struct AppIcon: View {
     var entry: Entry
+    private var fallbackColor: Color {
+        let tones: [Color] = [.indigo, .teal, .blue, .purple, .brown, .pink]
+        let index = entry.key.utf8.reduce(0) { ($0 * 31 + Int($1)) % tones.count }
+        return tones[index].opacity(0.65)
+    }
     var dimension: CGFloat = 50
     var body: some View {
         ZStack {
-            Palette.wash
+            fallbackColor
             Text(String(entry.name.prefix(1))).font(.system(size:dimension*0.52,weight:.medium,design:.serif)).foregroundStyle(Palette.accent)
             if let url = URL(string:entry.icon), !entry.icon.isEmpty {
                 AsyncImage(url:url) { phase in
-                    if case .success(let image) = phase { image.resizable().scaledToFill().saturation(0) }
+                    if case .success(let image) = phase { image.resizable().scaledToFill() }
                 }
             }
         }.frame(width:dimension,height:dimension).clipShape(RoundedRectangle(cornerRadius:dimension*0.25,style:.continuous)).accessibilityHidden(true)
