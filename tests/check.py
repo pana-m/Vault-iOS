@@ -9,6 +9,8 @@ for name in sys.argv[1:]:
         assert info["CFBundleIdentifier"] == "de.panam.vaultlc", info["CFBundleIdentifier"]
         assert info["CFBundleDisplayName"]=="Vault"
         assert "vaultlc" in info["CFBundleURLTypes"][0]["CFBundleURLSchemes"]
+        assert "sidestore" not in [s for item in info["CFBundleURLTypes"] for s in item["CFBundleURLSchemes"]]
+        assert "sidestore" in info["LSApplicationQueriesSchemes"]
         assert len(json.loads(archive.read(base+"sources.json")))>=5
         for exe in (info['CFBundleExecutable'],'Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI'):
             blob=archive.read(base+exe)
@@ -23,6 +25,7 @@ for name in sys.argv[1:]:
             assert len(archive.read(w+widget['CFBundleExecutable']))>10000
         print(name,info['CFBundleIdentifier'],len(archive.namelist()),'OK')
         if '-SideStore' in name:
+            assert "sidestore-de.panam.vaultlc" in info["CFBundleURLTypes"][1]["CFBundleURLSchemes"]
             assert len(archive.read(base+"Frameworks/SideStoreApp.framework/SideStore"))>10000
             assert base+"Frameworks/SideStoreSupport.framework/SideStoreSupport" in archive.namelist()
             assert b"RefreshAllAppsIntent" in archive.read(base+"Metadata.appintents/extract.actionsdata")

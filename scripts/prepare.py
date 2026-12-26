@@ -157,3 +157,17 @@ patch('../SideStoreSupport/SideStoreHooks.m', [('''+ (NSString*)hook_appbundleId
     return @"com.kdt.livecontainer";''','''+ (NSString*)hook_storeAppBundleIdentifier {
     return @"de.panam.vaultlc";''')])
 patch("Views/LCTabView.swift",[('case "certificate":','case "signing":\n                sharedModel.selectedTab = .settings\n                return\n            case "certificate":')])
+# The upstream callback is percent encoded, so the plain URL rewrite misses it.
+patch("Views/Settings/LCSettingsView.swift", [
+    ("callback_template=livecontainer%3A", "callback_template=vaultlc%3A"),
+    ("func importCertificateFromSideStore() async {\n        if UserDefaults.sideStoreExist() {",
+     "func importCertificateFromSideStore() async {\n        if UserDefaults.sideStoreExist() && !VaultSideRoute.external {")])
+patch("Views/AppList/LCAppListView.swift", [
+    ("if(UserDefaults.sideStoreExist()) {\n                        Button {\n                            LCUtils.openSideStore(delegate: self)",
+     """if(UserDefaults.sideStoreExist()) {
+                        Button {
+                            if VaultSideRoute.external {
+                                VaultSideRoute.openExternal { vault.message = $0 }
+                            } else {
+                                LCUtils.openSideStore(delegate: self)
+                            }""")])

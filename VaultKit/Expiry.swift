@@ -29,7 +29,20 @@ enum VaultExpiry {
     }
 }
 
+enum VaultSideRoute {
+    static let key = "vault.signing.external"
+    static var external: Bool { UserDefaults.standard.bool(forKey:key) }
+    @MainActor static func openExternal(failure: @escaping (String) -> Void) {
+        UIApplication.shared.open(URL(string:"sidestore://")!, options:[:]) { ok in
+            if !ok { failure("SideStore konnte nicht geöffnet werden. Öffne deine LiveContainer-Kombi manuell und wähle dort SideStore.") }
+        }
+    }
+}
+
 struct VaultSigning:View {
+    @AppStorage(VaultSideRoute.key) private var external = false
+    @State private var problem: String?
+    private var useExternal: Bool { external || !UserDefaults.sideStoreExist() }
     @AppStorage("vault.expiryAlert") var enabled = false
     @Environment(\.scenePhase) var phase
     @State private var date = VaultProfile.current()
@@ -46,10 +59,23 @@ struct VaultSigning:View {
                     }
                 }
             } else {Text("Ablaufdatum nicht lesbar. Bitte direkt in SideStore prüfen.")}
-            Button("SideStore öffnen") {
-                if UserDefaults.sideStoreExist() { LCUtils.openSideStore() }
-                else if let url = URL(string:"sidestore://") {UIApplication.shared.open(url)}
+            if UserDefaults.sideStoreExist() {
+                Picker("SideStore", selection:$external) {
+                    Text("Intern").tag(false)
+                    Text("Extern").tag(true)
+                }.pickerStyle(.segmented).onChange(of:external) { _ in problem = nil }
             }
+            if useExternal {
+                Text("Nutze die angemeldete Kombi-App. Prüfe dort unter My Apps, ob Vault gelistet ist. Nur dann kann Refresh All auch Vault erneuern. Bei mehreren SideStores wählt iOS die Ziel-App.").font(.footnote)
+            } else {
+                Text("Eigene Anmeldung in Vault. Bei Anmeldeproblemen kannst du zu deiner vorhandenen Kombi-App wechseln.").font(.footnote)
+            }
+            Button(useExternal ? "Externen SideStore öffnen" : "Integrierten SideStore öffnen") {
+                problem = nil
+                if useExternal { VaultSideRoute.openExternal { problem = $0 } }
+                else { LCUtils.openSideStore() }
+            }
+            if let problem { Text(problem).font(.footnote).foregroundColor(.orange) }
             Toggle("48 Stunden vorher warnen",isOn:$enabled).disabled(date == nil)
                 .onChange(of:enabled) { value in
                     Task {
@@ -65,7 +91,7 @@ struct VaultSigning:View {
             DisclosureGroup("Täglich automatisch erneuern") {
                 Text("Erst im WLAN mit LocalDevVPN einmal manuell Refresh All ausführen. Nach erfolgreicher Verlängerung Vault erneut öffnen, damit Datum und Warnung aktuell bleiben.")
                 Text("Kurzbefehle → Automation → + → Tageszeit → täglich um 03:00 → Sofort ausführen. Neue leere Automation erstellen.")
-                Text("LocalDevVPN verbinden → 10 Sekunden warten → " + (UserDefaults.sideStoreExist() ? "Vault" : "SideStore") + " → Refresh All Apps. Bei Bedarf anschließend das VPN trennen. Teste den Ablauf einmal entsperrt.")
+                Text("LocalDevVPN verbinden → 10 Sekunden warten → " + (useExternal ? "SideStore deiner vorhandenen Installation" : "Vault") + " → Refresh All Apps. Bei Bedarf anschließend das VPN trennen. Teste den Ablauf einmal entsperrt.")
                 Link("Kurzbefehle öffnen",destination:URL(string:"shortcuts://")!)
             }.font(.subheadline)
         }.onAppear {date = VaultProfile.current()}.onChange(of:phase) { if $0 == .active {date = VaultProfile.current()} }
