@@ -197,7 +197,7 @@ struct VaultDetail: View {
                 Text(app.summary).font(.subheadline).textSelection(.enabled)
                 Text(app.key).font(.caption).textSelection(.enabled).foregroundStyle(.secondary)
                 VStack(alignment:.leading,spacing:9) {
-                    Label("LiveContainer",systemImage:"square.stack.3d.up").bold()
+                    Label("LiveContainer",systemImage:"square.stack.3d.up").font(.headline)
                     Text(issues.map { $0 > 0 ? "\($0) mögliche Problemberichte" : "Keine Treffer · ungetestet" } ?? "Kompatibilität unbekannt").font(.subheadline)
                     Button("Auf GitHub nach Problemen suchen") { Task { await lookup() } }.font(.footnote)
                     if let link = query(false) { Link("Berichte ansehen",destination:link).font(.footnote) }

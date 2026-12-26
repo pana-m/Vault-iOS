@@ -1,0 +1,24 @@
+import sys, plistlib, zipfile, json
+from pathlib import PurePosixPath
+for name in sys.argv[1:]:
+    with zipfile.ZipFile(name) as archive:
+        assert archive.testzip() is None
+        assert all('..' not in PurePosixPath(path).parts and not path.startswith('/') for path in archive.namelist())
+        base = "Payload/LiveContainer.app/"
+        info=plistlib.loads(archive.read(base+"Info.plist"))
+        assert info["CFBundleIdentifier"] == "de.panam.vaultlc", info["CFBundleIdentifier"]
+        assert info["CFBundleDisplayName"]=="Vault"
+        assert "vaultlc" in info["CFBundleURLTypes"][0]["CFBundleURLSchemes"]
+        assert len(json.loads(archive.read(base+"sources.json")))>=5
+        for exe in (info['CFBundleExecutable'],'Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI'):
+            blob=archive.read(base+exe)
+            assert blob[:4] in (bytes.fromhex("cffaedfe"),bytes.fromhex("cafebabe"))
+            if 'SwiftUI' in exe: assert b'VaultStore' in blob
+        w=base+'PlugIns/VaultWidget.appex/'
+        assert (w+'Info.plist' in archive.namelist()) == ('-Widget' in name)
+        if '-Widget' in name:
+            widget=plistlib.loads(archive.read(w+'Info.plist'))
+            assert widget['CFBundleIdentifier'].startswith(info['CFBundleIdentifier']+'.')
+            assert widget['NSExtension']['NSExtensionPointIdentifier']=='com.apple.widgetkit-extension'
+            assert len(archive.read(w+widget['CFBundleExecutable']))>10000
+        print(name,info['CFBundleIdentifier'],len(archive.namelist()),'OK')

@@ -76,6 +76,8 @@ enum VaultPrivacy {
         let current = keys(url)
         let added = current.subtracting(previous.map { keys($0) } ?? [])
         let list = current.sorted().map{ (previous != nil && added.contains($0) ? "Neu · ":"") + $0 }.joined(separator:"\n")
-        return [item.name+" · "+item.version,identifier,item.source,"Deklarierte Zugriffe laut Info.plist",list.isEmpty ? "Keine Angaben" : list,"SHA-256",item.digest ?? "unbekannt","Nur aus vertrauten Quellen installieren."].joined(separator:"\n")
+        let hashTitle = item.matchedHash == true ? "SHA-256 stimmt mit Quelle überein" : "SHA-256 · kein Vergleichswert"
+        let host = item.domain ?? ""
+        return [item.name+" · "+item.version,identifier,item.source,host,"Deklarierte Zugriffe laut Info.plist",list.isEmpty ? "Keine Angaben" : list,hashTitle,item.digest ?? "unbekannt","Nur aus vertrauten Quellen installieren."].joined(separator:"\n")
     }
 }

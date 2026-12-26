@@ -199,7 +199,7 @@ import UserNotifications
                 try FileManager.default.createDirectory(at:files,withIntermediateDirectories:true)
                 try FileManager.default.moveItem(at:temp,to:target)
                 let size = (try? target.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0
-                let item = SavedDownload(name:entry.name,version:r.version,source:r.source,filename:filename,key:entry.key,digest:digest,origin:r.sourceID.uuidString,size:Int64(size))
+                let item = SavedDownload(name:entry.name,version:r.version,source:r.source,filename:filename,key:entry.key,digest:digest,domain:url.host,matchedHash:r.checksum?.isEmpty == false,origin:r.sourceID.uuidString,size:Int64(size))
                 downloads.insert(item,at:0)
                 saveDownloads()
                 pending = item

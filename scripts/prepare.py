@@ -146,3 +146,8 @@ for f in root.glob('Resources/*.lproj/InfoPlist.strings'):
     values['CFBundleDisplayName']='Vault'
     values['CFBundleName']='Vault'
     f.write_bytes(plistlib.dumps(values,fmt=plistlib.FMT_BINARY))
+patch('Utilities/LCUtils.m',[('Apps/com.kdt.livecontainer/App.app','Apps/de.panam.vaultlc/App.app')])
+# Keep keychain access group names distinct from a standard LiveContainer installation.
+for rel in ('LiveContainer/Tweaks/SecItem.m','LiveContainerSwiftUI/Views/Settings/LCJITLessDiagnoseView.swift','entitlements.xml','entitlements.catalyst.xml','LiveProcess/LiveProcess.entitlements'):
+    p=root/rel
+    p.write_text(p.read_text().replace('com.kdt.livecontainer.shared','de.panam.vaultlc.shared'))

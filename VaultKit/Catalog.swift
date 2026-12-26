@@ -40,6 +40,8 @@ struct SavedDownload: Codable, Identifiable {
     var filename: String
     var key: String? = nil
     var digest: String? = nil
+    var domain: String? = nil
+    var matchedHash: Bool? = nil
     var origin: String? = nil
     var date = Date()
     var size: Int64
@@ -91,7 +93,7 @@ enum Parser {
             var seen = Set<String>()
             let releases: [Release] = versions.compactMap { v in
                 guard let url = https(str(v,"downloadURL","downloadUrl","download_url","ipaURL","ipaUrl","url"), base: base) else { return nil }
-                if !source.beta && (app["beta"] as? Bool == true || v["beta"] as? Bool == true || ["beta","alpha","nightly"].contains(where:str(v,"version").lowercased().contains)) { return nil }
+                if !source.beta && ([" beta"," alpha","nightly"].contains(where:name.lowercased().contains) || app["beta"] as? Bool == true || v["beta"] as? Bool == true || ["beta","alpha","nightly"].contains(where:str(v,"version").lowercased().contains)) { return nil }
                 let version = str(v,"version","versionNumber","tag_name","build")
                 let r = Release(version: version.isEmpty ? "Unbekannt" : version, url: url, source: result.name, sourceID: source.id, size: size(v), date: str(v,"date","versionDate","published_at"), notes: str(v,"versionDescription","localizedDescription","description","releaseNotes","body"), minimum: str(v,"minOSVersion","minimumOSVersion"), checksum: str(v,"sha256","SHA256"))
                 guard seen.insert(r.id).inserted else { return nil }

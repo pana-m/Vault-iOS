@@ -24,3 +24,5 @@ cp -R WidgetBuild/Build/Products/Release-iphoneos/VaultWidget.appex Engine/Paylo
 cd Engine
 zip -qr ../Vault-6.0-Widget.ipa Payload
 unzip -tq ../Vault-6.0-Widget.ipa
+cd ..
+python3 tests/check.py Vault-6.0.ipa Vault-6.0-Widget.ipa
