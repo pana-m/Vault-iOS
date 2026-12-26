@@ -1,5 +1,5 @@
-"""Use the published combo's embedded store and intents, without rebuilding SideStore."""
-import hashlib
+"""Use the published combo's embedded store and intents, with the locally built SideStore executable."""
+import hashlib, os
 import plistlib
 from pathlib import Path
 import sys
@@ -27,7 +27,10 @@ def package(source, app, output):
         host["CFBundleURLTypes"].append({
             "CFBundleURLName": HOST_ID+".sidestorebackupurlscheme",
             "CFBundleURLSchemes": ["sidestore-"+HOST_ID]})
-        host["VaultSSHash"] = "f69c34af4075e6356852d0d2385bd7ad64c5e24c822f8dbdd1359e4325ca41f8"
+        binary = (Path(os.environ["RUNNER_TEMP"])/"Store66").read_bytes()
+        assert b"X-Apple-Client-App-Name" in binary and b"X-Apple-I-Client-Bundle-Id" in binary
+        host["VaultSSHash"] = hashlib.sha256(binary).hexdigest()
+        host["VaultStoreVariant"] = "6.6"
         host["VaultComboSHA256"] = PIN
         (app/"Info.plist").write_bytes(plistlib.dumps(host, fmt=plistlib.FMT_BINARY))
         files = {}
@@ -40,7 +43,7 @@ def package(source, app, output):
                 continue
             if ".." in Path(path).parts or path in files:
                 raise ValueError(path)
-            data = combo.read(item)
+            data = binary if path == STORE+"SideStore" else combo.read(item)
             files[path] = hashlib.sha256(data).digest()
             target = app/path
             target.parent.mkdir(parents=True,exist_ok=True)
@@ -56,7 +59,7 @@ def package(source, app, output):
     with zipfile.ZipFile(output) as out:
         for name,digest in files.items():
             assert hashlib.sha256(out.read(BASE+name)).digest() == digest, name
-        print("Verified",len(files),"upstream files, SideStore SHA256",files[STORE+"SideStore"].hex())
+        print("Verified",len(files),"packaged files, SideStore SHA256",files[STORE+"SideStore"].hex())
 
 if __name__ == "__main__":
     package(*map(Path,sys.argv[1:]))
