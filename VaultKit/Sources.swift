@@ -177,6 +177,7 @@ struct VaultOptions:View {
     @State private var sources = false
     @State private var tweaks = false
     var body:some View {
+        VaultSigning()
         Section("Vault") {
             Button("App-Quellen") { sources = true }.sheet(isPresented:$sources) { VaultSources() }
             NavigationLink("Downloads",destination:VaultDownloads())

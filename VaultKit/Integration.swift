@@ -24,6 +24,7 @@ struct VaultRoot: ViewModifier {
             } message: { Text(store.message ?? "") }
     }
     private func refresh() async {
+        await VaultExpiry.synchronize()
         if auto && shared.multiLCStatus != 2 && Date().timeIntervalSince(store.lastFetch ?? .distantPast) > 900 {
             await store.check(shared.apps)
         }

@@ -4,7 +4,7 @@ targets:
     type: app-extension
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Widget]
+    sources: [Widget, VaultKit/Profile.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.panam.vaultlc.quick

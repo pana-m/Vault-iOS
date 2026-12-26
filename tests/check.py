@@ -22,3 +22,8 @@ for name in sys.argv[1:]:
             assert widget['NSExtension']['NSExtensionPointIdentifier']=='com.apple.widgetkit-extension'
             assert len(archive.read(w+widget['CFBundleExecutable']))>10000
         print(name,info['CFBundleIdentifier'],len(archive.namelist()),'OK')
+        if '-SideStore' in name:
+            assert len(archive.read(base+"Frameworks/SideStoreApp.framework/SideStore"))>10000
+            assert base+"Frameworks/SideStoreSupport.framework/SideStoreSupport" in archive.namelist()
+            assert b"RefreshAllAppsIntent" in archive.read(base+"Metadata.appintents/extract.actionsdata")
+            assert 'RefreshAllIntent' in info['INIntentsSupported']

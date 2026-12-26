@@ -151,3 +151,9 @@ patch('Utilities/LCUtils.m',[('Apps/com.kdt.livecontainer/App.app','Apps/de.pana
 for rel in ('LiveContainer/Tweaks/SecItem.m','LiveContainerSwiftUI/Views/Settings/LCJITLessDiagnoseView.swift','entitlements.xml','entitlements.catalyst.xml','LiveProcess/LiveProcess.entitlements'):
     p=root/rel
     p.write_text(p.read_text().replace('com.kdt.livecontainer.shared','de.panam.vaultlc.shared'))
+patch('../SideStoreSupport/SideStoreHooks.m', [('''+ (NSString*)hook_appbundleIdentifier {
+    return @"com.kdt.livecontainer";''','''+ (NSString*)hook_appbundleIdentifier {
+    return @"de.panam.vaultlc";'''),('''+ (NSString*)hook_storeAppBundleIdentifier {
+    return @"com.kdt.livecontainer";''','''+ (NSString*)hook_storeAppBundleIdentifier {
+    return @"de.panam.vaultlc";''')])
+patch("Views/LCTabView.swift",[('case "certificate":','case "signing":\n                sharedModel.selectedTab = .settings\n                return\n            case "certificate":')])
