@@ -142,11 +142,11 @@ struct VaultBrowse: View {
     private var dashboard: some View {
         VStack(alignment:.leading,spacing:12) {
             Text("Control Center").font(.title2.bold())
-            LabeledContent("Installierte Apps",value:String(shared.apps.count))
-            LabeledContent("Aktive Quellen",value:String(store.sources.filter{$0.enabled}.count))
-            LabeledContent("Quellen mit Fehlern",value:String(store.sources.filter{$0.enabled && $0.error != nil}.count))
-            LabeledContent("Gespeicherte IPAs",value:String(store.downloads.count))
-            LabeledContent("Speicher",value:ByteCountFormatter.string(fromByteCount:store.downloads.reduce(Int64(0)){$0 + $1.size},countStyle:.file))
+            VaultMetric("Installierte Apps",value:String(shared.apps.count))
+            VaultMetric("Aktive Quellen",value:String(store.sources.filter{$0.enabled}.count))
+            VaultMetric("Quellen mit Fehlern",value:String(store.sources.filter{$0.enabled && $0.error != nil}.count))
+            VaultMetric("Gespeicherte IPAs",value:String(store.downloads.count))
+            VaultMetric("Speicher",value:ByteCountFormatter.string(fromByteCount:store.downloads.reduce(Int64(0)){$0 + $1.size},countStyle:.file))
             Button("Quellen verwalten") { showSources = true }
         }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
     }
@@ -260,7 +260,7 @@ struct VaultDetail: View {
                 }
             }.padding()
         }.vaultSurface().navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented:$compare) { NavigationStack { VaultCompare(releases:app.releases) } }
+        .sheet(isPresented:$compare) { NavigationView { VaultCompare(releases:app.releases) }.navigationViewStyle(.stack) }
     }
     private func query(_ api:Bool) -> URL? {
         var c = URLComponents(string:api ? "https://api.github.com/search/issues" : "https://github.com/LiveContainer/LiveContainer/issues")
@@ -374,13 +374,20 @@ private struct VaultCompare: View {
             ForEach(0..<2) { column in
                 let r = releases[column == 0 ? first : second]
                 Section(r.version) {
-                    LabeledContent("Quelle",value:r.source)
-                    LabeledContent("Datum",value:r.date.isEmpty ? "Unbekannt" : String(r.date.prefix(10)))
-                    LabeledContent("Größe",value:r.size > 0 ? ByteCountFormatter.string(fromByteCount:r.size,countStyle:.file) : "Unbekannt")
-                    LabeledContent("iOS",value:r.minimum.isEmpty ? "Unbekannt" : r.minimum)
+                    VaultMetric("Quelle",value:r.source)
+                    VaultMetric("Datum",value:r.date.isEmpty ? "Unbekannt" : String(r.date.prefix(10)))
+                    VaultMetric("Größe",value:r.size > 0 ? ByteCountFormatter.string(fromByteCount:r.size,countStyle:.file) : "Unbekannt")
+                    VaultMetric("iOS",value:r.minimum.isEmpty ? "Unbekannt" : r.minimum)
                     Text(r.notes.isEmpty ? "Keine Release-Notizen" : r.notes)
                 }
             }
         }.vaultForm().navigationTitle("Versionsvergleich").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Fertig") { dismiss() } } }
     }
+}
+
+private struct VaultMetric: View {
+    let label: String
+    let value: String
+    init(_ label: String, value: String) { self.label = label; self.value = value }
+    var body: some View { HStack { Text(label); Spacer(); Text(value).foregroundStyle(.secondary) } }
 }
