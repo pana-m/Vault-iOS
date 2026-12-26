@@ -1,4 +1,4 @@
-# Vault 6.0 mit LiveContainer
+# Vault 6.1 mit LiveContainer
 
 Dieser Branch integriert den Vault-Katalog in [LiveContainer 3.8.16](https://github.com/LiveContainer/LiveContainer/tree/8db91242de6e8aba139bbb97dcd897dc7ea6294b). Die Basis bleibt auf diesem Commit fixiert. Der ursprüngliche Vault-Code in Native dient als Referenz. Nur VaultKit wird in die SwiftUI-Oberfläche von LiveContainer eingebaut.
 
@@ -10,7 +10,7 @@ Die Standard-IPA enthält Vault und LiveContainer. Die optionale Widget-Variante
 
 Über Laden wird die IPA gespeichert und anschließend zur Prüfung vorgelegt. Abbrechen lässt die Datei im Downloadverlauf. Der SHA-256-Wert identifiziert eine Datei. Wenn die Quelle einen Vergleichswert liefert, wird er geprüft. Diese Prüfung und die angezeigten Info.plist-Schlüssel sind keine Sicherheitszertifizierung. Die Kompatibilitätssuche sendet den App-Namen erst nach Antippen an GitHub und sucht offene Meldungen anhand des Titels.
 
-Halte ein App-Symbol gedrückt, um Ordner, Favoriten, Profile, die App-Einstellungen, ein eigenes Bild oder Time Machine zu öffnen. Die Listenansicht enthält das ursprüngliche Kontextmenü, unter anderem zum Deinstallieren. In der Widget-Variante kopierst du über das Kontextmenü die Widget-ID und fügst sie über Widget bearbeiten in den Schnellstart ein. Der Schnellstart öffnet die App in Vault. Eigene Widgets der Gast-Apps werden nicht importiert.
+Halte ein App-Symbol gedrückt, um Ordner, Favoriten, Profile, die App-Einstellungen, ein eigenes Bild oder Time Machine zu öffnen. Im Raster kannst du über „App löschen“ deinstallieren und deine Profile behalten. Die Listenansicht enthält das ursprüngliche Kontextmenü, unter anderem zum Deinstallieren. In der Widget-Variante kopierst du über das Kontextmenü die Widget-ID und fügst sie über Widget bearbeiten in den Schnellstart ein. Der Schnellstart öffnet die App in Vault. Eigene Widgets der Gast-Apps werden nicht importiert.
 
 Time Machine speichert einen vorherigen Stand pro lokaler App einschließlich der geschlossenen lokalen Profilordner. Externe und geteilte Ordner, Schlüsselbund, App-Gruppen und Cloud-Daten sind ausgenommen. Die Wiederherstellung ersetzt den aktuellen Stand. Sichere wichtige Daten zusätzlich außerhalb von Vault. Lokale Sicherungen werden mit Vault gelöscht.
 

@@ -138,9 +138,11 @@ struct VaultScanner:View {
 struct VaultDownloads:View {
     @EnvironmentObject var store: VaultStore
     @State private var sharedItem:SavedDownload?
+    @State private var deleting:SavedDownload?
     var body:some View {
         List {
-            if store.downloads.isEmpty { Text("Noch keine Downloads").foregroundStyle(.secondary) }
+            if !store.queue.isEmpty { Text("Warteschlange · "+store.queue.map{$0.0.name}.joined(separator:", ")) }
+            if store.downloads.isEmpty && store.activeDownload == nil { Text("Noch keine Downloads").foregroundStyle(.secondary) }
             ForEach(store.downloads) { item in
                 VStack(alignment:.leading,spacing:8) {
                     Text(item.name + " · " + item.version).font(.headline)
@@ -151,12 +153,17 @@ struct VaultDownloads:View {
                             .disabled(store.pending != nil || store.installing || store.activeDownload != nil)
                         Spacer()
                         Button("Teilen") { sharedItem = item }
+                        Button(role:.destructive) { deleting = item } label: { Image(systemName:"trash") }.disabled(store.installing || item.id == store.pending?.id)
                     }.buttonStyle(.borderless)
                 }
             }.onDelete { offsets in
                 for item in offsets.map({store.downloads[$0]}) where item.id != store.pending?.id { store.delete(item) }
             }
         }.vaultForm().navigationTitle("Downloads")
+        .alert("IPA löschen?",isPresented:Binding(get:{deleting != nil},set:{if !$0 {deleting = nil}})) {
+            Button("Löschen",role:.destructive){ if let deleting { store.delete(deleting) } }
+            Button("Abbrechen",role:.cancel){}
+        } message: { Text("Die installierte App bleibt erhalten.") }
         .sheet(item:$sharedItem) { item in ShareView(url:store.file(item)) }
     }
 }

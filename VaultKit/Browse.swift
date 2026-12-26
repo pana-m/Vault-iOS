@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     func vaultSurface() -> some View {
-        self.background(LinearGradient(colors:[Color(red:0.215,green:0.205,blue:0.23),Color(white:0.125)], startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
+        self.background(LinearGradient(colors:[Color(red:0.136,green:0.139,blue:0.157),Color(white:0.065)], startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
     }
     func vaultPanel() -> some View {
         self.padding(16).background(.white.opacity(0.065),in:RoundedRectangle(cornerRadius:23,style:.continuous))
@@ -26,6 +26,7 @@ struct VaultBrowse: View {
     private var title:String { tab == .sources ? "Entdecken" : tab == .updates ? "Updates" : "Suche" }
     private var results:[Entry] {
         let base = active ? store.pulse.map(\.entry) : (byName ? store.catalog : store.newestFirst)
+        if !favorites && category == nil && keyword.isEmpty { return base }
         return base.filter { app in
             (!favorites || store.favorites.contains(app.id)) &&
             (category == nil || Shelf.classify(app) == category) &&
@@ -36,7 +37,7 @@ struct VaultBrowse: View {
     var body: some View {
         NavigationView {
             ScrollView {
-                LazyVStack(alignment:.leading,spacing:16) {
+                LazyVStack(alignment:.leading,spacing:12) {
                     if tab == .updates {
                         updateCenter
                     } else {
@@ -61,11 +62,14 @@ struct VaultBrowse: View {
                     if store.sources.contains(where:{$0.enabled && $0.error != nil}) {
                         Button("Einige Quellen sind nicht aktuell. Details anzeigen") { showSources = true }.font(.footnote)
                     }
-                }.padding().padding(.bottom,60)
+                }.padding().padding(.bottom,130)
             }
             .vaultSurface()
             .navigationTitle(title)
             .toolbar {
+                ToolbarItem(placement:.navigationBarLeading) {
+                    NavigationLink(destination:VaultDownloads()) { Image(systemName:"arrow.down.circle").accessibilityLabel("Downloads") }
+                }
                 ToolbarItem(placement:.navigationBarTrailing) {
                     Button { showSources = true } label: { Label("Quellen",systemImage:"square.stack.3d.up").labelStyle(.titleAndIcon) }
                 }
@@ -86,26 +90,36 @@ struct VaultBrowse: View {
                 HStack {
                     VStack(alignment:.leading,spacing:9) {
                         Text("IM FOKUS").font(.caption.bold()).tracking(1.3).foregroundStyle(.secondary)
-                        Text(pick.name).font(.title.bold()).lineLimit(2).minimumScaleFactor(0.65)
-                        Text("Ansehen").font(.subheadline.bold()).padding(.horizontal,16).padding(.vertical,8).background(Color.white,in:Capsule()).foregroundColor(.black)
+                        Text(pick.name).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.65)
+                        Text(Shelf.classify(pick).rawValue + "  ›").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    VaultIcon(entry:pick,dimension:98).shadow(color:.black.opacity(0.35),radius:14,y:10).rotationEffect(.degrees(11))
-                }.padding(24).frame(maxWidth:.infinity,minHeight:170)
-                .background(LinearGradient(colors:[Color(red:0.28,green:0.27,blue:0.33),Color(red:0.45,green:0.43,blue:0.54)],startPoint:.leading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:26))
+                    VaultIcon(entry:pick,dimension:76).shadow(color:.black.opacity(0.22),radius:10,y:5)
+                }.padding(20).frame(maxWidth:.infinity,minHeight:122)
+                .background {
+                    ZStack(alignment:.trailing) {
+                        Color(white:0.16)
+                        VaultIcon(entry:pick,dimension:120).scaleEffect(1.7).blur(radius:42).opacity(0.48)
+                        LinearGradient(colors:[Color(white:0.135),.clear],startPoint:.leading,endPoint:.trailing)
+                    }.clipShape(RoundedRectangle(cornerRadius:24))
+                }
+                .overlay(RoundedRectangle(cornerRadius:24).stroke(.white.opacity(0.09)))
             }.buttonStyle(.plain)
         }
-        ScrollView(.horizontal,showsIndicators:false) {
-            HStack {
-                chip("Alle",category == nil && !favorites) { category = nil; favorites = false }
-                chip("Favoriten",favorites) { favorites.toggle() }
+        HStack(spacing:10) {
+            chip("Alle",category == nil && !favorites) { category = nil; favorites = false }
+            chip("Favoriten",favorites) { favorites.toggle() }
+            Spacer()
+            Menu {
+                Button("Alle Kategorien"){ category = nil }
                 ForEach(Shelf.allCases,id:\.self) { s in
-                    if store.catalog.contains(where:{Shelf.classify($0) == s}) {
-                        chip(s.rawValue,category == s) { category = category == s ? nil : s }
-                    }
+                    if store.categories.contains(s) { Button(s.rawValue){ category = s } }
                 }
+            } label: {
+                HStack(spacing:4) { Text(category?.rawValue ?? "Kategorie"); Image(systemName:"chevron.down").font(.caption2) }
+                    .font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
             }
-        }
+        }.padding(.vertical,4)
         HStack {
             Text(tab == .search ? "\(entries.count) Treffer" : active ? "Aktivste Projekte" : byName ? "Alphabetisch" : "Neu erschienen").font(.title2.bold())
             Spacer()
@@ -168,7 +182,7 @@ struct VaultRow: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             if let r = release {
-                Button(change == nil ? "Laden" : "Update") { store.enqueue(app,r) }
+                Button(store.activeID == r.id ? "Lädt …" : (change == nil ? "Laden" : "Update")) { store.enqueue(app,r) }
                     .font(.subheadline.bold()).padding(.horizontal,15).padding(.vertical,8)
                     .background(.white.opacity(0.13),in:Capsule()).foregroundColor(.white)
             }
@@ -215,7 +229,7 @@ struct VaultDetail: View {
                         HStack {
                             Text(r.version).font(.headline)
                             Spacer()
-                            Button("Laden") { store.enqueue(app,r) }.buttonStyle(.bordered)
+                            Button(store.activeID == r.id ? "Lädt …" : "Laden") { store.enqueue(app,r) }.buttonStyle(.bordered)
                         }
                         Text(r.source + " · " + String(r.date.prefix(10)))
                         Text(URL(string:r.url)?.host ?? "").textSelection(.enabled)

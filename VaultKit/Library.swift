@@ -16,6 +16,22 @@ struct VaultLibrary: View {
     @State private var icon = false
     @State private var reload = UUID()
     @State private var restore = false
+    @State private var removing = false
+    private func uninstall(_ app:LCAppModel) {
+        authorize(app) {
+            guard !app.uiIsShared, !app.isAppRunning, shared.apps.contains(where:{$0 === app}),
+                  !app.uiContainers.contains(where:{MultitaskManager.isUsing(container:$0.folderName) || LCSharedUtils.getContainerUsingLCScheme(withFolderName:$0.folderName) != nil}),
+                  let path = app.appInfo.bundlePath() else { throw VaultError(message:"Schließe die App zuerst. Geteilte Apps müssen zunächst lokal verschoben werden.") }
+            let url = URL(fileURLWithPath:path).resolvingSymlinksInPath()
+            guard url.pathExtension == "app",url.lastPathComponent == key(app),
+                  url.deletingLastPathComponent().path == LCPath.bundlePath.resolvingSymlinksInPath().path else { throw VaultError(message:"App-Ordner konnte nicht eindeutig zugeordnet werden.") }
+            try FileManager.default.removeItem(at:url)
+            if store.favorites.contains(favorite(app)) {store.toggleFavorite(favorite(app))}
+            group(app,nil)
+            try? FileManager.default.removeItem(at:imageURL(app))
+            delegate.removeApp(app:app)
+        }
+    }
     private var folders:[String:String] { (try? JSONDecoder().decode([String:String].self,from:groups)) ?? [:] }
     private func key(_ app:LCAppModel) -> String { app.appInfo.relativeBundlePath ?? app.displayName }
     private var labels:[String] { Array(Set(apps.compactMap{folders[key($0)]})).sorted() }
@@ -85,6 +101,10 @@ struct VaultLibrary: View {
                 LazyVStack { ForEach(subset,id:\.self) { app in LCAppBanner(appModel:app,delegate:delegate) } }
             } else { grid(subset) }
         }.padding()
+        .alert("App aus Vault löschen?",isPresented:$removing) {
+            Button("Löschen",role:.destructive) { if let target { uninstall(target) } }
+            Button("Abbrechen",role:.cancel){}
+        } message: { Text((target?.displayName ?? "App") + " wird deinstalliert. Profile, Sicherungen und heruntergeladene IPAs bleiben erhalten.") }
         .alert("Ordner",isPresented:$editing) {
             TextField("Name",text:$name)
             Button("Speichern") { if let target { group(target,name.isEmpty ? nil:name) } }
@@ -155,6 +175,7 @@ struct VaultLibrary: View {
             Button("Bild auswählen") { target = app; icon = true }
             Button("Original") { try? FileManager.default.removeItem(at:imageURL(app)); reload = UUID() }
         }
+        Button("App löschen",role:.destructive) { target = app; removing = true }
         Button("Widget-ID kopieren") { UIPasteboard.general.string = key(app) }
         if shared.multiLCStatus != 2 && !app.uiIsShared {
             Menu("Time Machine") {

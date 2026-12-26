@@ -14,7 +14,13 @@ import UserNotifications
     @Published var activeDownload: String? = nil
     @Published var pending: SavedDownload?
     @Published var queue: [(Entry, Release)] = []
-    @Published var progress: Double = 0
+    let meter = VaultTransfer()
+    @Published var retry: (Entry,Release,String)?
+    @Published var activeID:String?
+    @Published var installingName = ""
+    var indexing:Task<Void,Never>?
+    private let disk = DispatchQueue(label:"vault.cache",qos:.utility)
+    var categories = Set<Shelf>()
     @Published var suggestions = VaultSuggestion.defaults
     @Published var incoming = ""
     var lastFetch: Date?
@@ -43,13 +49,24 @@ import UserNotifications
         rebuild()
     }
     func rebuild() {
-        catalog = VaultCatalog.merge(sources)
-        newestFirst = ReleaseChronology.sorted(catalog)
-        pulse = Pulse.rank(catalog)
+        indexing?.cancel()
+        let snapshot = sources
+        indexing = Task {
+            let result = await Task.detached(priority:.userInitiated) {
+                let merged = VaultCatalog.merge(snapshot)
+                return (merged,ReleaseChronology.sorted(merged),Pulse.rank(merged),Set(merged.map(Shelf.classify)))
+            }.value
+            guard !Task.isCancelled else {return}
+            categories = result.3
+            catalog = result.0; newestFirst = result.1; pulse = result.2
+        }
     }
     func persist() {
-        do { try JSONEncoder().encode(sources).write(to:cache,options:.atomic) }
-        catch { message = "Katalog konnte nicht gespeichert werden: " + error.localizedDescription }
+        let snapshot = sources, target = cache
+        disk.async {
+            do { try JSONEncoder().encode(snapshot).write(to:target,options:.atomic) }
+            catch { Task { @MainActor in self.message = error.localizedDescription } }
+        }
         rebuild()
     }
     func toggleFavorite(_ id: String) {
@@ -106,20 +123,22 @@ import UserNotifications
                 }
                 next = Parser.githubReleases(releases,source:s,owner:owner,repo:repo)
             } else {
-                next = try Parser.json(await request(url),source:s,base:url)
+                let data = try await request(url)
+                next = try await Task.detached { try Parser.json(data,source:s,base:url) }.value
             }
             if let i = sources.firstIndex(where:{$0.id == id}) {
                 next.enabled = sources[i].enabled
-                sources[i] = next; persist()
+                sources[i] = next; if !refreshing {persist()}
             }
         } catch {
-            if let i = sources.firstIndex(where:{$0.id == id}) { sources[i].error = error.localizedDescription; persist() }
+            if let i = sources.firstIndex(where:{$0.id == id}) { sources[i].error = error.localizedDescription; if !refreshing {persist()} }
         }
     }
     func refreshAll() async {
         guard !refreshing else { return }
         refreshing = true; lastFetch = Date(); defer { refreshing = false }
         for s in sources where s.enabled && !s.local { await refresh(s.id) }
+        persist(); await indexing?.value
     }
     func cancelDownload() { downloadTask?.cancel() }
     func file(_ item: SavedDownload) -> URL { files.appendingPathComponent(item.filename) }
@@ -166,7 +185,7 @@ import UserNotifications
     }
 
     func enqueue(_ entry: Entry, _ r:Release) {
-        guard !queue.contains(where:{$0.1.id == r.id}) else { return }
+        guard activeID != r.id, !queue.contains(where:{$0.1.id == r.id}) else { return }
         queue.append((entry,r))
         advance()
     }
@@ -174,21 +193,19 @@ import UserNotifications
         guard activeDownload == nil, !queue.isEmpty, pending == nil, !installing else { return }
         let (entry,r) = queue.removeFirst()
         activeDownload = entry.name + " " + r.version
-        progress = 0
+        activeID = r.id; retry = nil; meter.reset()
         downloadTask = Task {
-            defer { activeDownload = nil; downloadTask = nil; advance() }
+            defer { activeID = nil; activeDownload = nil; downloadTask = nil; advance() }
             do {
                 guard let link = Parser.https(r.url), let url = URL(string:link) else { throw VaultError(message:"Ungültige Adresse.") }
                 if !r.minimum.isEmpty, let os = VaultCatalog.version(UIDevice.current.systemVersion),
                    let minOS = VaultCatalog.version(r.minimum), os.lexicographicallyPrecedes(minOS) {
                     throw VaultError(message:"Benötigt iOS \(r.minimum).")
                 }
-                let meter = VaultMeter { [weak store = self] value in
-                    Task { @MainActor in store?.progress = value }
-                }
-                let (temp,response) = try await session.download(from:url,delegate:meter)
+                let temp = try await VaultNetwork.fetch(url,session:session,meter:meter)
                 defer { try? FileManager.default.removeItem(at:temp) }
-                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), response.url?.scheme == "https" else { throw VaultError(message:"Der Download ist fehlgeschlagen.") }
+                try Task.checkCancellation()
+                meter.text = "IPA wird geprüft …"; meter.fraction = 1
                 let digest = try await Task.detached { try VaultHash.read(temp) }.value
                 if let expected = r.checksum?.lowercased(), !expected.isEmpty && digest != expected {
                     throw VaultError(message:"SHA-256 stimmt nicht mit der Quelle überein. Installation gestoppt.")
@@ -205,7 +222,10 @@ import UserNotifications
                 pending = item
                 DataManager.shared.model.selectedTab = .apps
             } catch {
-                if !Task.isCancelled { message = error.localizedDescription }
+                if !Task.isCancelled {
+                    let stalled = (error as? URLError)?.code == .cancelled || (error as? URLError)?.code == .timedOut
+                    retry = (entry,r,stalled ? "Keine Daten von der Quelle. Zeitlimit erreicht." : error.localizedDescription)
+                }
                 queue.removeAll()
             }
         }
@@ -220,14 +240,6 @@ struct VaultUpdate: Identifiable {
     var id: String { app.id }
 }
 
-final class VaultMeter: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    let callback: (Double)->Void
-    init(_ callback:@escaping (Double)->Void) { self.callback = callback }
-    func urlSession(_ session:URLSession, downloadTask:URLSessionDownloadTask,didFinishDownloadingTo location:URL) {}
-    func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didWriteData bytesWritten:Int64,totalBytesWritten:Int64,totalBytesExpectedToWrite:Int64) {
-        if totalBytesExpectedToWrite > 0 { callback(Double(totalBytesWritten)/Double(totalBytesExpectedToWrite)) }
-    }
-}
 enum VaultHash {
     static func read(_ url:URL) throws -> String {
         let file = try FileHandle(forReadingFrom:url)
