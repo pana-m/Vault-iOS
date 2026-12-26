@@ -1,4 +1,4 @@
-# Vault 6.2 mit LiveContainer
+# Vault 6.3 mit LiveContainer
 
 Dieser Branch integriert den Vault-Katalog in [LiveContainer 3.8.16](https://github.com/LiveContainer/LiveContainer/tree/8db91242de6e8aba139bbb97dcd897dc7ea6294b). Die Basis bleibt auf diesem Commit fixiert. Der ursprüngliche Vault-Code in Native dient als Referenz. Nur VaultKit wird in die SwiftUI-Oberfläche von LiveContainer eingebaut.
 

@@ -12,6 +12,7 @@ echo 'f69c34af4075e6356852d0d2385bd7ad64c5e24c822f8dbdd1359e4325ca41f8  tmp/Side
 # Use the pinned upstream packaging steps and keep the Vault widget extension.
 sed -n '/^# put sidestore related keys/,/^# AltWidgetExtension/p' .github/build_github.sh | sed -e '/^wget /d' -e 's/com.kdt.livecontainer/de.panam.vaultlc/g' > tmp/combine.sh
 bash -e tmp/combine.sh
+/usr/libexec/PlistBuddy -c "Add :VaultSSHash string f69c34af4075e6356852d0d2385bd7ad64c5e24c822f8dbdd1359e4325ca41f8" "$app/Info.plist"
 mv "$app/Frameworks/SideStoreApp.framework/PlugIns/AltWidgetExtension.appex" tmp/
 grep -q 'RefreshAllAppsIntent' "$app/Metadata.appintents/extract.actionsdata"
-zip -qr ../Vault-6.2-SideStore-Widget.ipa Payload
+zip -qr ../Vault-6.3-SideStore-Widget.ipa Payload

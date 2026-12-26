@@ -219,6 +219,7 @@ import UserNotifications
                 let item = SavedDownload(name:entry.name,version:r.version,source:r.source,filename:filename,key:entry.key,digest:digest,domain:url.host,matchedHash:r.checksum?.isEmpty == false,origin:r.sourceID.uuidString,size:Int64(size))
                 downloads.insert(item,at:0)
                 saveDownloads()
+                if entry.key.hasPrefix("vault:component:") { return }
                 pending = item
                 DataManager.shared.model.selectedTab = .apps
             } catch {

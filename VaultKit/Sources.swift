@@ -149,8 +149,10 @@ struct VaultDownloads:View {
                     Text(item.source + " · " + ByteCountFormatter.string(fromByteCount:item.size,countStyle:.file)).font(.caption)
                     if let digest = item.digest { Text("SHA-256 · " + digest).font(.caption2.monospaced()).textSelection(.enabled) }
                     HStack {
+                        if item.key?.hasPrefix("vault:component:") != true {
                         Button("Installieren") { store.pending = item; DataManager.shared.model.selectedTab = .apps }
                             .disabled(store.pending != nil || store.installing || store.activeDownload != nil)
+                        }
                         Spacer()
                         Button("Teilen") { sharedItem = item }
                         Button(role:.destructive) { deleting = item } label: { Image(systemName:"trash") }.disabled(store.installing || item.id == store.pending?.id)

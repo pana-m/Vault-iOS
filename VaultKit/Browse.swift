@@ -39,6 +39,7 @@ struct VaultBrowse: View {
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if tab == .updates {
+                        VaultComponents()
                         updateCenter
                     } else {
                         if tab == .search {
@@ -139,7 +140,7 @@ struct VaultBrowse: View {
     @ViewBuilder private var updateCenter:some View {
         let list = store.updates(shared.apps)
         VStack(alignment:.leading,spacing:12) {
-            Label(list.isEmpty ? "Keine bekannten Updates" : "\(list.count) Updates verfügbar",systemImage:"arrow.triangle.2.circlepath").font(.title3.bold())
+            Label(list.isEmpty ? "Keine bekannten App-Updates" : "\(list.count) App-Updates verfügbar",systemImage:"arrow.triangle.2.circlepath").font(.title3.bold())
             Text("Verglichen werden eindeutige App-IDs mit numerischen Versionen aus deinen aktiven Quellen.").font(.footnote).foregroundStyle(.secondary)
             Button("Jetzt prüfen") { Task { await store.check(shared.apps) } }.disabled(store.refreshing)
             if !list.isEmpty {
@@ -256,5 +257,89 @@ struct VaultDetail: View {
             issues = json?["total_count"] as? Int
             if issues == nil { store.message = "GitHub hat keine Ergebnisse geliefert." }
         } catch { store.message = error.localizedDescription }
+    }
+}
+
+private struct VaultComponents: View {
+    @EnvironmentObject var store: VaultStore
+    @State private var packages = [VaultPackage]()
+    @State private var errors = [String]()
+    @State private var busy = false
+    @State private var checked: Date?
+    @State private var share: SavedDownload?
+    private let lc = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "–"
+    private let ss = Bundle(url:Bundle.main.bundleURL.appendingPathComponent("Frameworks/SideStoreApp.framework"))?.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            HStack {
+                Label("Vault 6.3",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
+                Spacer()
+                if busy { ProgressView() }
+                Button("Prüfen") { Task { await check() } }.disabled(busy)
+            }
+            Text("LiveContainer " + lc + "\nSideStore " + (ss ?? "nicht integriert")).font(.footnote).foregroundStyle(.secondary)
+            ForEach(packages) { package in
+                Divider()
+                row(package)
+            }
+            ForEach(errors,id:\.self) { Text($0).font(.footnote).foregroundColor(.orange) }
+            if let checked {
+                Text("Zuletzt geprüft " + checked.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Originalpakete ohne Vault. Der Versionsvergleich für Kombipakete bezieht sich auf LiveContainer. SideStore wird separat geprüft. Laden speichert die IPA im Verlauf. Eine Installation ersetzt keine Komponente in Vault.").font(.footnote).foregroundStyle(.secondary)
+            NavigationLink("Downloads und Verlauf",destination:VaultDownloads())
+        }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
+        .task { if checked == nil { await check() } }
+        .sheet(item:$share) { ShareView(url:store.file($0)) }
+    }
+
+    private func row(_ package:VaultPackage) -> some View {
+        let r = package.release
+        return VStack(alignment:.leading,spacing:6) {
+            Text(package.title).font(.headline)
+            Text(r.version + " · " + ByteCountFormatter.string(fromByteCount:r.size,countStyle:.file)).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text(package.state).font(.subheadline.weight(.medium)).foregroundColor(package.state == "Aktuell" ? .secondary : .cyan)
+                Spacer()
+                if let item = store.downloads.first(where: { $0.digest == r.checksum }) {
+                    Button("Teilen") { share = item }
+                } else if store.activeID == r.id || store.queue.contains(where:{$0.1.id == r.id}) {
+                    Text("Lädt …")
+                } else {
+                    Button("Laden") { store.enqueue(package.entry,r) }
+                }
+            }.buttonStyle(.bordered)
+        }
+    }
+
+    @MainActor private func check() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        var result = [VaultPackage]()
+        var failures = [String]()
+        for (side,nightly) in [(false,false),(false,true),(true,true)] {
+            let repo = side ? "LiveContainer/SideStore" : "LiveContainer/LiveContainer"
+            let path = nightly ? "tags/nightly" : "latest"
+            let label = (side ? "SideStore" : "LiveContainer") + (nightly ? " Nightly" : " Release")
+            do {
+                let url = URL(string:"https://api.github.com/repos/"+repo+"/releases/"+path)!
+                let (data,response) = try await URLSession.shared.data(for:URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15))
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                    throw VaultError(message:"GitHub HTTP " + String((response as? HTTPURLResponse)?.statusCode ?? 0))
+                }
+                let feed = try JSONDecoder().decode(VaultComponentFeed.self,from:data)
+                let hash = Bundle.main.object(forInfoDictionaryKey:side ? "VaultSSHash" : "VaultLCCommit") as? String ?? ""
+                let combined = !side && ss != nil && feed.assets.contains { $0.name == "LiveContainer+SideStore.ipa" }
+                result.append(try feed.package(side:side,combined:combined,nightly:nightly,installed:side ? ss : lc,hash:hash))
+            } catch {
+                failures.append(label + " · " + error.localizedDescription)
+            }
+            if Task.isCancelled { return }
+        }
+        packages = result
+        errors = failures
+        checked = Date()
     }
 }
