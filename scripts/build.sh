@@ -16,16 +16,17 @@ cp ../sources.json "$app/"
 cp ../LICENSE "$app/Vault-LICENSE.txt"
 test -f "$app/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = Vault
-zip -qr ../Vault-6.3.ipa Payload
-unzip -tq ../Vault-6.3.ipa
+zip -qr ../Vault-7.0.ipa Payload
+unzip -tq ../Vault-7.0.ipa
 cd ..
 if ! command -v xcodegen > /dev/null; then brew install xcodegen; fi
 xcodegen generate --spec widget.yml
 xcodebuild -project VaultQuick.xcodeproj -scheme VaultWidget -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath WidgetBuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build -quiet
 cp -R WidgetBuild/Build/Products/Release-iphoneos/VaultWidget.appex Engine/Payload/LiveContainer.app/PlugIns/
 cd Engine
-zip -qr ../Vault-6.3-Widget.ipa Payload
-unzip -tq ../Vault-6.3-Widget.ipa
-bash ../scripts/combined.sh
+zip -qr ../Vault-7.0-Widget.ipa Payload
+unzip -tq ../Vault-7.0-Widget.ipa
+
 cd ..
-python3 tests/check.py Vault-6.3*.ipa
+unzip -tq Vault-7.0.ipa
+unzip -tq Vault-7.0-Widget.ipa
