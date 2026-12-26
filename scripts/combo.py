@@ -1,0 +1,62 @@
+"""Use the published combo's embedded store and intents, without rebuilding SideStore."""
+import hashlib
+import plistlib
+from pathlib import Path
+import sys
+import zipfile
+
+PIN = "878c16c6a140a5c5515d8af24648f65707b3ba780d2da40c2de6641814f00514"
+BASE = "Payload/LiveContainer.app/"
+STORE = "Frameworks/SideStoreApp.framework/"
+HOST_ID = "de.panam.vaultlc"
+
+def package(source, app, output):
+    if hashlib.sha256(source.read_bytes()).hexdigest() != PIN:
+        raise ValueError("Upstream combo changed. Review it before updating the pin.")
+    with zipfile.ZipFile(source) as combo:
+        original = plistlib.loads(combo.read(BASE+"Info.plist"))
+        host = plistlib.loads((app/"Info.plist").read_bytes())
+        assert host["CFBundleIdentifier"] == HOST_ID
+        assert original["CFBundleIdentifier"] == "com.kdt.livecontainer"
+        assert "8db9124" in original["LCVersionInfo"]
+        assert host["CFBundleShortVersionString"] == original["CFBundleShortVersionString"]
+        version = plistlib.loads(combo.read(BASE+STORE+"Info.plist"))["CFBundleShortVersionString"]
+        assert version == "0.7.0-20261206.542+6c257acf", version
+        for key in ("ALTAppGroups","INIntentsSupported","NSUserActivityTypes"):
+            host[key] = original[key]
+        host["CFBundleURLTypes"].append({
+            "CFBundleURLName": HOST_ID+".sidestorebackupurlscheme",
+            "CFBundleURLSchemes": ["sidestore-"+HOST_ID]})
+        host["VaultSSHash"] = "f69c34af4075e6356852d0d2385bd7ad64c5e24c822f8dbdd1359e4325ca41f8"
+        host["VaultComboSHA256"] = PIN
+        (app/"Info.plist").write_bytes(plistlib.dumps(host, fmt=plistlib.FMT_BINARY))
+        files = {}
+        for item in combo.infolist():
+            if item.is_dir() or not item.filename.startswith(BASE):
+                continue
+            path = item.filename[len(BASE):]
+            if not (path.startswith((STORE,"Metadata.appintents/")) or path in
+                    ("Settings.bundle/Root.plist","Intents.intentdefinition","ViewApp.intentdefinition")):
+                continue
+            if ".." in Path(path).parts or path in files:
+                raise ValueError(path)
+            data = combo.read(item)
+            files[path] = hashlib.sha256(data).digest()
+            target = app/path
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(data)
+            if item.external_attr >> 16 & 0o111 or path == STORE+"SideStore":
+                target.chmod(0o755)
+        assert STORE+"SideStore" in files and STORE+"LCAppInfo.plist" in files
+        assert "Metadata.appintents/extract.actionsdata" in files
+        assert "Settings.bundle/Root.plist" in files
+    with zipfile.ZipFile(output,"w",compression=zipfile.ZIP_DEFLATED) as out:
+        for path in sorted(app.rglob("*")):
+            out.write(path, BASE+path.relative_to(app).as_posix())
+    with zipfile.ZipFile(output) as out:
+        for name,digest in files.items():
+            assert hashlib.sha256(out.read(BASE+name)).digest() == digest, name
+        print("Verified",len(files),"upstream files, SideStore SHA256",files[STORE+"SideStore"].hex())
+
+if __name__ == "__main__":
+    package(*map(Path,sys.argv[1:]))

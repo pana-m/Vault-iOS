@@ -68,7 +68,7 @@ struct VaultSigning:View {
             if useExternal {
                 Text("Nutze die angemeldete Kombi-App. Prüfe dort unter My Apps, ob Vault gelistet ist. Nur dann kann Refresh All auch Vault erneuern. Bei mehreren SideStores wählt iOS die Ziel-App.").font(.footnote)
             } else {
-                Text("Eigene Anmeldung in Vault. Bei Anmeldeproblemen kannst du zu deiner vorhandenen Kombi-App wechseln.").font(.footnote)
+                Text("SideStore aus der Original-Kombi · Vault 6.5. Die Anmeldung und deine bisherigen Vault-Einstellungen bleiben separat.").font(.footnote)
             }
             Button(useExternal ? "Externen SideStore öffnen" : "Integrierten SideStore öffnen") {
                 problem = nil

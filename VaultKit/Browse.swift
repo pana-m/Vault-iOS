@@ -273,7 +273,7 @@ private struct VaultComponents: View {
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Label("Vault 6.4",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
+                Label("Vault 6.5",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
                 Spacer()
                 if busy { ProgressView() }
                 Button("Prüfen") { Task { await check() } }.disabled(busy)
