@@ -1,0 +1,23 @@
+name: VaultQuick
+targets:
+  VaultWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Widget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.panam.vaultlc.quick
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Vault
+        CFBundleShortVersionString: "3.8.16"
+        CFBundleVersion: "3.8.16"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    scheme:
+      gatherCoverageData: false

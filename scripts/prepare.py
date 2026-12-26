@@ -140,3 +140,9 @@ for folder in ("LiveContainerSwiftUI","LiveContainer","LaunchAppExtension","Shar
         new=new.replace('"com.kdt.livecontainer"', '"de.panam.vaultlc"')
         if new!=old: file.write_text(new)
 
+for f in root.glob('Resources/*.lproj/InfoPlist.strings'):
+    if not f.read_bytes().startswith(b'bplist'): continue
+    values=plistlib.loads(f.read_bytes())
+    values['CFBundleDisplayName']='Vault'
+    values['CFBundleName']='Vault'
+    f.write_bytes(plistlib.dumps(values,fmt=plistlib.FMT_BINARY))
