@@ -1,0 +1,246 @@
+import SwiftUI
+
+extension View {
+    func vaultSurface() -> some View {
+        self.background(LinearGradient(colors:[Color(red:0.215,green:0.205,blue:0.23),Color(white:0.125)], startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
+    }
+    func vaultPanel() -> some View {
+        self.padding(16).background(.white.opacity(0.065),in:RoundedRectangle(cornerRadius:23,style:.continuous))
+    }
+    @ViewBuilder func vaultForm() -> some View {
+        if #available(iOS 16,*) { self.scrollContentBackground(.hidden).vaultSurface() } else { self }
+    }
+}
+
+struct VaultBrowse: View {
+    let tab: LCTabIdentifier
+    @EnvironmentObject var store: VaultStore
+    @EnvironmentObject var shared: SharedModel
+    @State private var keyword = ""
+    @State private var category: Shelf?
+    @State private var favorites = false
+    @State private var active = false
+    @State private var showSources = false
+    @State private var batch = false
+    @State private var byName = false
+    private var title:String { tab == .sources ? "Entdecken" : tab == .updates ? "Updates" : "Suche" }
+    private var results:[Entry] {
+        let base = active ? store.pulse.map(\.entry) : (byName ? store.catalog : store.newestFirst)
+        return base.filter { app in
+            (!favorites || store.favorites.contains(app.id)) &&
+            (category == nil || Shelf.classify(app) == category) &&
+            (keyword.isEmpty || ([app.name,app.developer,app.key]+app.releases.map(\.source)).joined(separator:" ").localizedCaseInsensitiveContains(keyword))
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:16) {
+                    if tab == .updates {
+                        updateCenter
+                    } else {
+                        if tab == .search {
+                            HStack {
+                                Image(systemName:"magnifyingglass")
+                                TextField("App, Entwickler oder Quelle",text:$keyword).disableAutocorrection(true).textInputAutocapitalization(.never)
+                                if !keyword.isEmpty { Button { keyword = "" } label: { Image(systemName:"xmark.circle.fill") } }
+                            }.vaultPanel()
+                        }
+                        if store.catalog.isEmpty {
+                            VStack(alignment:.leading,spacing:12) {
+                                Text("Dein Katalog").font(.title2.bold())
+                                Text("Wähle deine erste Quelle oder importiere ein GitHub-Projekt.").foregroundStyle(.secondary)
+                                Button("Quellen entdecken") { showSources = true }.buttonStyle(.borderedProminent).foregroundColor(.black)
+                            }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
+                        } else {
+                            catalog
+                        }
+                    }
+                    if store.refreshing { ProgressView("Quellen werden geprüft …").frame(maxWidth:.infinity) }
+                    if store.sources.contains(where:{$0.enabled && $0.error != nil}) {
+                        Button("Einige Quellen sind nicht aktuell. Details anzeigen") { showSources = true }.font(.footnote)
+                    }
+                }.padding().padding(.bottom,60)
+            }
+            .vaultSurface()
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement:.navigationBarTrailing) {
+                    Button { showSources = true } label: { Label("Quellen",systemImage:"square.stack.3d.up").labelStyle(.titleAndIcon) }
+                }
+            }
+            .refreshable { await store.check(shared.apps) }
+            .sheet(isPresented:$showSources) { VaultSources() }
+            .onAppear { if tab == .sources && !store.incoming.isEmpty { showSources = true } }
+            .onChange(of:store.incoming) { value in if tab == .sources && !value.isEmpty { showSources = true } }
+        }.navigationViewStyle(.stack)
+    }
+
+    @ViewBuilder private var catalog:some View {
+        let entries = results
+        if tab == .sources && !entries.isEmpty {
+            let today = Calendar.current.ordinality(of:.day,in:.year,for:Date()) ?? 1
+            let pick = entries[today % min(12,entries.count)]
+            NavigationLink(destination:VaultDetail(app:pick)) {
+                HStack {
+                    VStack(alignment:.leading,spacing:9) {
+                        Text("IM FOKUS").font(.caption.bold()).tracking(1.3).foregroundStyle(.secondary)
+                        Text(pick.name).font(.title.bold()).lineLimit(2).minimumScaleFactor(0.65)
+                        Text("Ansehen").font(.subheadline.bold()).padding(.horizontal,16).padding(.vertical,8).background(Color.white,in:Capsule()).foregroundColor(.black)
+                    }
+                    Spacer()
+                    VaultIcon(entry:pick,dimension:98).shadow(color:.black.opacity(0.35),radius:14,y:10).rotationEffect(.degrees(11))
+                }.padding(24).frame(maxWidth:.infinity,minHeight:170)
+                .background(LinearGradient(colors:[Color(red:0.28,green:0.27,blue:0.33),Color(red:0.45,green:0.43,blue:0.54)],startPoint:.leading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:26))
+            }.buttonStyle(.plain)
+        }
+        ScrollView(.horizontal,showsIndicators:false) {
+            HStack {
+                chip("Alle",category == nil && !favorites) { category = nil; favorites = false }
+                chip("Favoriten",favorites) { favorites.toggle() }
+                ForEach(Shelf.allCases,id:\.self) { s in
+                    if store.catalog.contains(where:{Shelf.classify($0) == s}) {
+                        chip(s.rawValue,category == s) { category = category == s ? nil : s }
+                    }
+                }
+            }
+        }
+        HStack {
+            Text(tab == .search ? "\(entries.count) Treffer" : active ? "Aktivste Projekte" : byName ? "Alphabetisch" : "Neu erschienen").font(.title2.bold())
+            Spacer()
+            Menu {
+                Button("Neueste zuerst") { active = false; byName = false }
+                Button("Name") { active = false; byName = true }
+                Button("Aktivität der letzten 30 Tage") { active = true }
+            } label: { Image(systemName:"arrow.up.arrow.down").padding(8) }
+        }
+        if entries.isEmpty { Text("Keine Treffer für diese Auswahl.").foregroundStyle(.secondary) }
+        ForEach(entries) { app in VaultRow(app:app,change:nil) }
+    }
+    private func chip(_ name:String,_ selected:Bool,_ tap:@escaping () -> Void) -> some View {
+        Button(name,action:tap).font(.subheadline.weight(.medium)).padding(.horizontal,14).padding(.vertical,9)
+            .background(.white.opacity(selected ? 0.9 : 0.08),in:Capsule()).foregroundColor(selected ? .black : .white)
+    }
+    @ViewBuilder private var updateCenter:some View {
+        let list = store.updates(shared.apps)
+        VStack(alignment:.leading,spacing:12) {
+            Label(list.isEmpty ? "Keine bekannten Updates" : "\(list.count) Updates verfügbar",systemImage:"arrow.triangle.2.circlepath").font(.title3.bold())
+            Text("Verglichen werden eindeutige App-IDs mit numerischen Versionen aus deinen aktiven Quellen.").font(.footnote).foregroundStyle(.secondary)
+            Button("Jetzt prüfen") { Task { await store.check(shared.apps) } }.disabled(store.refreshing)
+            if !list.isEmpty {
+                Button("Alle aktualisieren") { batch = true }.buttonStyle(.bordered)
+            }
+            NavigationLink("Downloads und Verlauf",destination:VaultDownloads())
+        }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
+        .alert("Alle Updates laden?",isPresented:$batch) {
+            Button("Laden") { for change in list { store.enqueue(change.app,change.release) } }
+            Button("Abbrechen",role:.cancel) {}
+        } message: { Text("Du bestätigst jede Installation einzeln. Prüfe dabei die Quelle.") }
+        ForEach(list) { item in VaultRow(app:item.app,change:item) }
+        if !store.downloads.isEmpty {
+            Text("Zuletzt geladen").font(.title2.bold())
+            ForEach(store.downloads.prefix(5)) { item in
+                Text(item.name + " · " + item.version).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct VaultRow: View {
+    let app:Entry
+    let change:VaultUpdate?
+    @EnvironmentObject var store:VaultStore
+    var body: some View {
+        let release = change?.release ?? app.releases.first
+        HStack(spacing:12) {
+            NavigationLink(destination:VaultDetail(app:app)) {
+                HStack(spacing:12) {
+                    VaultIcon(entry:app,dimension:53)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(app.name).font(.headline).lineLimit(1)
+                        if let r = release {
+                            Text(change.map{$0.installed + " → " + r.version} ?? (r.version + " · " + String(r.date.prefix(10)))).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(r.source).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength:0)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if let r = release {
+                Button(change == nil ? "Laden" : "Update") { store.enqueue(app,r) }
+                    .font(.subheadline.bold()).padding(.horizontal,15).padding(.vertical,8)
+                    .background(.white.opacity(0.13),in:Capsule()).foregroundColor(.white)
+            }
+        }
+        Divider().padding(.leading,66)
+    }
+}
+
+struct VaultDetail: View {
+    let app:Entry
+    @EnvironmentObject var store:VaultStore
+    @State private var filter:UUID?
+    @State private var issues:Int?
+    var body:some View {
+        ScrollView {
+            LazyVStack(alignment:.leading,spacing:18) {
+                HStack {
+                    VaultIcon(entry:app,dimension:74)
+                    VStack(alignment:.leading) {
+                        Text(app.name).font(.title2.bold())
+                        Text(app.developer).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { store.toggleFavorite(app.id) } label: { Image(systemName:store.favorites.contains(app.id) ? "heart.fill":"heart").font(.title2) }
+                }
+                Text(app.summary).font(.subheadline).textSelection(.enabled)
+                Text(app.key).font(.caption).textSelection(.enabled).foregroundStyle(.secondary)
+                VStack(alignment:.leading,spacing:9) {
+                    Label("LiveContainer",systemImage:"square.stack.3d.up").bold()
+                    Text(issues.map { $0 > 0 ? "\($0) mögliche Problemberichte" : "Keine Treffer · ungetestet" } ?? "Kompatibilität unbekannt").font(.subheadline)
+                    Button("Auf GitHub nach Problemen suchen") { Task { await lookup() } }.font(.footnote)
+                    if let link = query(false) { Link("Berichte ansehen",destination:link).font(.footnote) }
+                }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
+                HStack {
+                    Text("Versionen").font(.title2.bold())
+                    Spacer()
+                    Menu("Quelle") {
+                        Button("Alle") { filter = nil }
+                        ForEach(store.sources.filter{ s in app.releases.contains{$0.sourceID == s.id} }) { s in Button(s.name) { filter = s.id } }
+                    }
+                }
+                ForEach(app.releases.filter{filter == nil || filter == $0.sourceID}) { r in
+                    VStack(alignment:.leading,spacing:10) {
+                        HStack {
+                            Text(r.version).font(.headline)
+                            Spacer()
+                            Button("Laden") { store.enqueue(app,r) }.buttonStyle(.bordered)
+                        }
+                        Text(r.source + " · " + String(r.date.prefix(10)))
+                        Text(URL(string:r.url)?.host ?? "").textSelection(.enabled)
+                        if !r.minimum.isEmpty { Text("Ab iOS " + r.minimum) }
+                        if r.size > 0 { Text(ByteCountFormatter.string(fromByteCount:r.size,countStyle:.file)) }
+                        if let hash = r.checksum, !hash.isEmpty { Text("SHA-256 · " + hash).textSelection(.enabled) }
+                        if !r.notes.isEmpty { DisclosureGroup("Änderungen") { Text(r.notes).textSelection(.enabled) } }
+                        Button("Downloadlink kopieren") { UIPasteboard.general.string = r.url }
+                    }.font(.footnote).vaultPanel()
+                }
+            }.padding()
+        }.vaultSurface().navigationBarTitleDisplayMode(.inline)
+    }
+    private func query(_ api:Bool) -> URL? {
+        var c = URLComponents(string:api ? "https://api.github.com/search/issues" : "https://github.com/LiveContainer/LiveContainer/issues")
+        c?.queryItems = [URLQueryItem(name:"q",value:"repo:LiveContainer/LiveContainer is:issue is:open label:compatibility \"\(app.name)\" in:title")]
+        return c?.url
+    }
+    private func lookup() async {
+        guard let url = query(true) else { return }
+        do {
+            let (data,_) = try await URLSession.shared.data(from:url)
+            let json = try JSONSerialization.jsonObject(with:data) as? [String:Any]
+            issues = json?["total_count"] as? Int
+            if issues == nil { store.message = "GitHub hat keine Ergebnisse geliefert." }
+        } catch { store.message = error.localizedDescription }
+    }
+}
