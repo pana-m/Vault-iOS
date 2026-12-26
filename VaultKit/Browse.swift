@@ -210,6 +210,7 @@ struct VaultDetail: View {
     @EnvironmentObject var store:VaultStore
     @State private var filter:UUID?
     @State private var issues:Int?
+    @State private var compare = false
     var body:some View {
         ScrollView {
             LazyVStack(alignment:.leading,spacing:18) {
@@ -230,6 +231,9 @@ struct VaultDetail: View {
                     Button("Auf GitHub nach Problemen suchen") { Task { await lookup() } }.font(.footnote)
                     if let link = query(false) { Link("Berichte ansehen",destination:link).font(.footnote) }
                 }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
+                if app.releases.count > 1 {
+                    Button("Versionen vergleichen") { compare = true }.buttonStyle(.bordered)
+                }
                 HStack {
                     Text("Versionen").font(.title2.bold())
                     Spacer()
@@ -256,6 +260,7 @@ struct VaultDetail: View {
                 }
             }.padding()
         }.vaultSurface().navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented:$compare) { NavigationStack { VaultCompare(releases:app.releases) } }
     }
     private func query(_ api:Bool) -> URL? {
         var c = URLComponents(string:api ? "https://api.github.com/search/issues" : "https://github.com/LiveContainer/LiveContainer/issues")
@@ -354,5 +359,28 @@ private struct VaultComponents: View {
         packages = result
         errors = failures
         checked = Date()
+    }
+}
+
+private struct VaultCompare: View {
+    let releases:[Release]
+    @Environment(\.dismiss) private var dismiss
+    @State private var first = 0
+    @State private var second = 1
+    var body: some View {
+        Form {
+            Picker("Version A",selection:$first) { ForEach(releases.indices,id:\.self) { i in Text(releases[i].version + " · " + releases[i].source).tag(i) } }
+            Picker("Version B",selection:$second) { ForEach(releases.indices,id:\.self) { i in Text(releases[i].version + " · " + releases[i].source).tag(i) } }
+            ForEach(0..<2) { column in
+                let r = releases[column == 0 ? first : second]
+                Section(r.version) {
+                    LabeledContent("Quelle",value:r.source)
+                    LabeledContent("Datum",value:r.date.isEmpty ? "Unbekannt" : String(r.date.prefix(10)))
+                    LabeledContent("Größe",value:r.size > 0 ? ByteCountFormatter.string(fromByteCount:r.size,countStyle:.file) : "Unbekannt")
+                    LabeledContent("iOS",value:r.minimum.isEmpty ? "Unbekannt" : r.minimum)
+                    Text(r.notes.isEmpty ? "Keine Release-Notizen" : r.notes)
+                }
+            }
+        }.vaultForm().navigationTitle("Versionsvergleich").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Fertig") { dismiss() } } }
     }
 }
