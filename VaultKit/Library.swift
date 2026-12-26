@@ -98,6 +98,8 @@ struct VaultLibrary: View {
                     let info = LCAppInfo(bundlePath:target.appInfo.bundlePath())
                     if let info, let i = shared.apps.firstIndex(of:target) {
                         info.relativeBundlePath = key(target)
+                        info.isLocked = target.appInfo.isLocked
+                        info.isHidden = target.appInfo.isHidden
                         shared.apps[i] = LCAppModel(appInfo:info,delegate:target.delegate)
                     }
                     store.message = "Sicherung eingespielt. Öffne Vault vor dem nächsten Start der App neu."

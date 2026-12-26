@@ -3,6 +3,7 @@ set -euo pipefail
 xcodebuild -version
 swiftc VaultKit/Catalog.swift tests/main.swift -o "$RUNNER_TEMP/checks"
 "$RUNNER_TEMP/checks"
+bash tests/snapshot.sh
 swift scripts/icon.swift
 python3 scripts/prepare.py
 cd Engine

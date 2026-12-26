@@ -32,8 +32,15 @@ enum VaultSnapshot {
         try fm.createDirectory(at:tmp,withIntermediateDirectories:true)
         defer { try? fm.removeItem(at:tmp) }
         for path in paths { try fm.copyItem(at:path,to:tmp.appendingPathComponent(path.lastPathComponent)) }
-        if exists(app) { _ = try fm.replaceItemAt(dest,withItemAt:tmp) }
-        else { try fm.moveItem(at:tmp,to:dest) }
+        let older = dest.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        let hadBackup = exists(app)
+        if hadBackup { try fm.moveItem(at:dest,to:older) }
+        do { try fm.moveItem(at:tmp,to:dest) }
+        catch {
+            if hadBackup { try fm.moveItem(at:older,to:dest) }
+            throw error
+        }
+        if hadBackup { try? fm.removeItem(at:older) }
     }
     static func restore(_ app:LCAppModel)throws {
         let paths = try targets(app)

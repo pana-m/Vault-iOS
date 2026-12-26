@@ -183,8 +183,8 @@ import UserNotifications
                    let minOS = VaultCatalog.version(r.minimum), os.lexicographicallyPrecedes(minOS) {
                     throw VaultError(message:"Benötigt iOS \(r.minimum).")
                 }
-                let meter = VaultMeter { [weak self] value in
-                    Task { @MainActor in self?.progress = value }
+                let meter = VaultMeter { [weak store = self] value in
+                    Task { @MainActor in store?.progress = value }
                 }
                 let (temp,response) = try await session.download(from:url,delegate:meter)
                 defer { try? FileManager.default.removeItem(at:temp) }
