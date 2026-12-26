@@ -2,10 +2,11 @@ import SwiftUI
 
 extension View {
     func vaultSurface() -> some View {
-        self.background(LinearGradient(colors:[Color(red:0.136,green:0.139,blue:0.157),Color(white:0.065)], startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
+        self.background(Color.black.ignoresSafeArea())
     }
-    func vaultPanel() -> some View {
-        self.padding(16).background(.white.opacity(0.065),in:RoundedRectangle(cornerRadius:23,style:.continuous))
+    @ViewBuilder func vaultPanel() -> some View {
+        if #available(iOS 26.0, *) { self.padding(16).glassEffect(.regular, in: RoundedRectangle(cornerRadius:23)) }
+        else { self.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:23)) }
     }
     @ViewBuilder func vaultForm() -> some View {
         if #available(iOS 16,*) { self.scrollContentBackground(.hidden).vaultSurface() } else { self }
@@ -40,6 +41,7 @@ struct VaultBrowse: View {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if tab == .updates {
                         VaultComponents()
+                        dashboard
                         updateCenter
                     } else {
                         if tab == .search {
@@ -136,6 +138,17 @@ struct VaultBrowse: View {
     private func chip(_ name:String,_ selected:Bool,_ tap:@escaping () -> Void) -> some View {
         Button(name,action:tap).font(.subheadline.weight(.medium)).padding(.horizontal,14).padding(.vertical,9)
             .background(.white.opacity(selected ? 0.9 : 0.08),in:Capsule()).foregroundColor(selected ? .black : .white)
+    }
+    private var dashboard: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("Control Center").font(.title2.bold())
+            LabeledContent("Installierte Apps",value:String(shared.apps.count))
+            LabeledContent("Aktive Quellen",value:String(store.sources.filter{$0.enabled}.count))
+            LabeledContent("Quellen mit Fehlern",value:String(store.sources.filter{$0.enabled && $0.error != nil}.count))
+            LabeledContent("Gespeicherte IPAs",value:String(store.downloads.count))
+            LabeledContent("Speicher",value:ByteCountFormatter.string(fromByteCount:store.downloads.reduce(Int64(0)){$0 + $1.size},countStyle:.file))
+            Button("Quellen verwalten") { showSources = true }
+        }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
     }
     @ViewBuilder private var updateCenter:some View {
         let list = store.updates(shared.apps)
@@ -273,12 +286,12 @@ private struct VaultComponents: View {
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Label("Vault 6.3",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
+                Label("Vault 7.0",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
                 Spacer()
                 if busy { ProgressView() }
                 Button("Prüfen") { Task { await check() } }.disabled(busy)
             }
-            Text("LiveContainer " + lc + "\nSideStore " + (ss ?? "nicht integriert")).font(.footnote).foregroundStyle(.secondary)
+            Text("LiveContainer " + lc).font(.footnote).foregroundStyle(.secondary)
             ForEach(packages) { package in
                 Divider()
                 row(package)
@@ -287,7 +300,7 @@ private struct VaultComponents: View {
             if let checked {
                 Text("Zuletzt geprüft " + checked.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
             }
-            Text("Originalpakete ohne Vault. Der Versionsvergleich für Kombipakete bezieht sich auf LiveContainer. SideStore wird separat geprüft. Laden speichert die IPA im Verlauf. Eine Installation ersetzt keine Komponente in Vault.").font(.footnote).foregroundStyle(.secondary)
+            Text("Originalpakete ohne Vault. Laden speichert die IPA im Verlauf. Eine Installation ersetzt keine Komponente in Vault.").font(.footnote).foregroundStyle(.secondary)
             NavigationLink("Downloads und Verlauf",destination:VaultDownloads())
         }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
         .task { if checked == nil { await check() } }
@@ -319,7 +332,7 @@ private struct VaultComponents: View {
         defer { busy = false }
         var result = [VaultPackage]()
         var failures = [String]()
-        for (side,nightly) in [(false,false),(false,true),(true,true)] {
+        for (side,nightly) in [(false,false),(false,true)] {
             let repo = side ? "LiveContainer/SideStore" : "LiveContainer/LiveContainer"
             let path = nightly ? "tags/nightly" : "latest"
             let label = (side ? "SideStore" : "LiveContainer") + (nightly ? " Nightly" : " Release")
