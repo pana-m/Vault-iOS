@@ -11,7 +11,7 @@ struct VaultRoot: ViewModifier {
         content
             .environmentObject(store)
             .preferredColorScheme(.dark)
-            .tint(color == 2 ? Color(white:0.92) : color == 1 ? Color(red:0.79,green:0.72,blue:1) : Color(red:0.65,green:0.83,blue:1))
+            .tint(.white)
             .overlay(alignment:.bottom) {
                 if store.activeDownload != nil || store.retry != nil || store.installing {
                     TransferPanel(store:store,meter:store.meter)
