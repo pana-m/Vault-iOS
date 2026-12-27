@@ -6,7 +6,7 @@ enum VaultExpiry {
     static let id = "vault.profile.expiry"
     static func synchronize() async {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers:[id])
+        center.removePendingNotificationRequests(withIdentifiers:[id, id + ".24", id + ".3"])
         let expiry = VaultProfile.current()
         let defaults = UserDefaults.standard
         if defaults.object(forKey:"vault.lastExpiry") as? Date != expiry {
@@ -16,14 +16,22 @@ enum VaultExpiry {
         }
         guard defaults.bool(forKey:"vault.expiryAlert"),let expiry,expiry > Date() else { return }
         let delay = expiry.timeIntervalSinceNow - 48*3600
-        if delay <= 0 && defaults.object(forKey:"vault.alertedDate") as? Date == expiry {return}
+        
         let content = UNMutableNotificationContent()
         content.title = "Vault bald erneuern"
         content.body = "Letzter bekannter Ablauf am " + expiry.formatted(date:.abbreviated,time:.shortened) + ". Erneuere das Vault-Profil."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval:max(2,delay),repeats:false)
         do {
-            try await center.add(UNNotificationRequest(identifier:id,content:content,trigger:trigger))
+            if delay > 0 || defaults.object(forKey:"vault.alertedDate") as? Date != expiry {
+                try await center.add(UNNotificationRequest(identifier:id,content:content,trigger:trigger))
+            }
+            for hours in [24, 3] {
+                let remaining = expiry.timeIntervalSinceNow - Double(hours * 3600)
+                guard remaining > 0 else { continue }
+                let followUp = UNTimeIntervalNotificationTrigger(timeInterval:remaining,repeats:false)
+                try await center.add(UNNotificationRequest(identifier:id + ".\(hours)",content:content,trigger:followUp))
+            }
             if delay <= 0 {defaults.set(expiry,forKey:"vault.alertedDate")}
         } catch {defaults.set(false,forKey:"vault.expiryAlert")}
     }
@@ -47,8 +55,10 @@ struct VaultSigning: View {
                 }
             } else {Text("Ablaufdatum nicht lesbar. Prüfe das Installationsprofil.")}
             NavigationLink("Gast-Apps signieren") { GuestSigningPanel() }
-            Text("Vault selbst muss vor Ablauf mit einem neuen Profil installiert werden.").font(.footnote)
-            Toggle("48 Stunden vorher warnen",isOn:$enabled).disabled(date == nil)
+            Link("Mit BariStore verlängern", destination:URL(string:"shortcuts://run-shortcut?name=BariStore%20Refresh")!)
+            Link("Kurzbefehl einrichten", destination:URL(string:"https://github.com/barismd/BariStore/blob/main/docs/shortcut.md")!)
+            Text("Benenne den Kurzbefehl BariStore Refresh. Öffne Vault nach der Verlängerung erneut.").font(.footnote)
+            Toggle("Ablaufwarnungen (48, 24 und 3 Std.)",isOn:$enabled).disabled(date == nil)
                 .onChange(of:enabled) { value in
                     Task {
                         if value {
