@@ -23,6 +23,8 @@ jobs:
       - name: Build Vault USB
         shell: pwsh
         run: |
+          python Windows/bridge.py
+          if ($LASTEXITCODE) { exit 1 }
           Copy-Item Windows/main.rs sdk/examples/minimal/src/main.rs
           Add-Content sdk/examples/minimal/Cargo.toml "`nrpassword = '7'"
           cd sdk

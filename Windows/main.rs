@@ -102,6 +102,16 @@ async fn install() -> bool {
     .machine_name("VaultUSB".to_string())
     .build();
 
+    if ask("Optional für Gast-Apps. Eigenes Signierzertifikat samt privatem Schlüssel lokal speichern? Mit P12 bestätigen oder mit Enter überspringen.") == "P12" {
+        let path = PathBuf::from(ask("Vollständiger Pfad für eine neue .p12-Datei in einem privaten lokalen Ordner"));
+        if !path.is_absolute() || path.extension().and_then(|v|v.to_str()) != Some("p12") || path.exists() || path.to_string_lossy().starts_with(r"\\") {
+            println!("Ungültiger Pfad oder Datei existiert bereits."); return false
+        }
+        let Ok(pass) = rpassword::prompt_password("Neues eigenes Zertifikatspasswort (mindestens 16 Zeichen, kein Apple-Passwort) ") else {return false};
+        if pass.chars().count()<16 || rpassword::prompt_password("Wiederholen ").ok().as_ref()!=Some(&pass) {println!("Passwörter prüfen.");return false}
+        println!("Die Datei entsteht vor der Installation. Nur privat übertragen und niemals weitergeben.");
+        sideloader.vault_export = Some((pass, path));
+    }
     let result = sideloader
         .install_app(
             &provider,
