@@ -122,12 +122,12 @@ patch("Views/AppList/LCAppListView.swift",[
 info=root/"LiveContainer/Info.plist"
 data=plistlib.loads(info.read_bytes())
 data["CFBundleDisplayName"]="Vault"
-data["CFBundleURLTypes"][0]["CFBundleURLSchemes"]=["vaultlc"]
-data["LSApplicationQueriesSchemes"].append("vaultlc")
+data["CFBundleURLTypes"][0]["CFBundleURLSchemes"]=["vault7"]
+data["LSApplicationQueriesSchemes"].append("vault7")
 info.write_bytes(plistlib.dumps(data))
-patch('../xcconfigs/Global.xcconfig',[("= com.kdt.livecontainer$(","= de.panam.vaultlc$(")])
-patch('Models/LCAppInfo.m',[(line,line.replace('livecontainer://','vaultlc://')) for line in (ui/'Models/LCAppInfo.m').read_text().splitlines() if 'livecontainer://' in line])
-patch("Views/Settings/LCMultiLCManagementView.swift",[('scheme == "livecontainer"','scheme == "vaultlc"')])
+patch('../xcconfigs/Global.xcconfig',[("= com.kdt.livecontainer$(","= de.panam.vault7$(")])
+patch('Models/LCAppInfo.m',[(line,line.replace('livecontainer://','vault7://')) for line in (ui/'Models/LCAppInfo.m').read_text().splitlines() if 'livecontainer://' in line])
+patch("Views/Settings/LCMultiLCManagementView.swift",[('scheme == "livecontainer"','scheme == "vault7"')])
 for mode in ['AppIcon1024.png','AppIconDark1024.png','AppIconDark1024 1.png']:
     icon=Path('Native/Assets.xcassets/AppIcon.appiconset/AppIcon.png')
     if icon.exists(): shutil.copyfile(icon,root/'Resources/Assets.xcassets/AppIcon.appiconset'/mode)
@@ -136,8 +136,8 @@ for folder in ("LiveContainerSwiftUI","LiveContainer","LaunchAppExtension","Shar
     for file in (root/folder).rglob("*"):
         if file.suffix not in (".m",".swift") or "VaultKit" in file.parts: continue
         old=file.read_text()
-        new=old.replace('"livecontainer"', '"vaultlc"').replace("livecontainer://","vaultlc://")
-        new=new.replace('"com.kdt.livecontainer"', '"de.panam.vaultlc"')
+        new=old.replace('"livecontainer"', '"vault7"').replace("livecontainer://","vault7://")
+        new=new.replace('"com.kdt.livecontainer"', '"de.panam.vault7"')
         if new!=old: file.write_text(new)
 
 for f in root.glob('Resources/*.lproj/InfoPlist.strings'):
@@ -146,28 +146,14 @@ for f in root.glob('Resources/*.lproj/InfoPlist.strings'):
     values['CFBundleDisplayName']='Vault'
     values['CFBundleName']='Vault'
     f.write_bytes(plistlib.dumps(values,fmt=plistlib.FMT_BINARY))
-patch('Utilities/LCUtils.m',[('Apps/com.kdt.livecontainer/App.app','Apps/de.panam.vaultlc/App.app')])
+patch('Utilities/LCUtils.m',[('Apps/com.kdt.livecontainer/App.app','Apps/de.panam.vault7/App.app')])
 # Keep keychain access group names distinct from a standard LiveContainer installation.
 for rel in ('LiveContainer/Tweaks/SecItem.m','LiveContainerSwiftUI/Views/Settings/LCJITLessDiagnoseView.swift','entitlements.xml','entitlements.catalyst.xml','LiveProcess/LiveProcess.entitlements'):
     p=root/rel
-    p.write_text(p.read_text().replace('com.kdt.livecontainer.shared','de.panam.vaultlc.shared'))
-patch('../SideStoreSupport/SideStoreHooks.m', [('''+ (NSString*)hook_appbundleIdentifier {
-    return @"com.kdt.livecontainer";''','''+ (NSString*)hook_appbundleIdentifier {
-    return @"de.panam.vaultlc";'''),('''+ (NSString*)hook_storeAppBundleIdentifier {
-    return @"com.kdt.livecontainer";''','''+ (NSString*)hook_storeAppBundleIdentifier {
-    return @"de.panam.vaultlc";''')])
-patch("Views/LCTabView.swift",[('case "certificate":','case "signing":\n                sharedModel.selectedTab = .settings\n                return\n            case "certificate":')])
-# The upstream callback is percent encoded, so the plain URL rewrite misses it.
-patch("Views/Settings/LCSettingsView.swift", [
-    ("callback_template=livecontainer%3A", "callback_template=vaultlc%3A"),
-    ("func importCertificateFromSideStore() async {\n        if UserDefaults.sideStoreExist() {",
-     "func importCertificateFromSideStore() async {\n        if UserDefaults.sideStoreExist() && !VaultSideRoute.external {")])
-patch("Views/AppList/LCAppListView.swift", [
-    ("if(UserDefaults.sideStoreExist()) {\n                        Button {\n                            LCUtils.openSideStore(delegate: self)",
-     """if(UserDefaults.sideStoreExist()) {
-                        Button {
-                            if VaultSideRoute.external {
-                                VaultSideRoute.openExternal { vault.message = $0 }
-                            } else {
-                                LCUtils.openSideStore(delegate: self)
-                            }""")])
+    p.write_text(p.read_text().replace('com.kdt.livecontainer.shared','de.panam.vault7.shared'))
+patch("Views/LCTabView.swift",[('case "certificate":','case "signing":\\n                sharedModel.selectedTab = .settings\\n                return\\n            case "certificate":')])
+p=ui/"Views/Settings/LCSettingsView.swift"
+s=p.read_text()
+a=s.index("if store == .AltStore || store == .SideStore {")
+b=s.index("NavigationLink {",a)
+p.write_text(s[:a]+s[b:])

@@ -7,7 +7,7 @@ targets:
     sources: [Widget, VaultKit/Profile.swift]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: de.panam.vaultlc.quick
+        PRODUCT_BUNDLE_IDENTIFIER: de.panam.vault7.quick
         SWIFT_VERSION: "5.0"
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1,2"

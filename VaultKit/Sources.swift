@@ -60,7 +60,6 @@ struct VaultSources:View {
                         }.disabled(store.sources.contains(where:{$0.url == item.url}))
                     }
                     Button("Vorschläge von GitHub abrufen") { Task { await store.reloadDirectory() } }
-                    Link("Weitere Projekte bei SideStore",destination:URL(string:"https://github.com/SideStore/SideStore/blob/develop/trustedapps.json")!)
                     Link("Quelle bei Vault vorschlagen",destination:URL(string:"https://github.com/pana-m/Vault-iOS/issues/new")!)
                     Text("Quellen und Apps stammen von Dritten. Prüfe Herausgeber und Downloadadresse.").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -193,7 +192,7 @@ struct VaultOptions:View {
                 Text("Eisblau").tag(0); Text("Lavendel").tag(1); Text("Silber").tag(2)
             }
             Button("LiveContainer · Tweaks") { tweaks = true }.sheet(isPresented:$tweaks) { LCTweaksView() }
-            Link("Quellcode · AGPLv3",destination:URL(string:"https://github.com/pana-m/Vault-iOS/tree/vault-livecontainer")!)
+            Link("Quellcode · AGPLv3",destination:URL(string:"https://github.com/pana-m/Vault-iOS/tree/vault-7")!)
         }
     }
 }

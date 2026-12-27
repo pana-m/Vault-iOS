@@ -2,7 +2,7 @@ name: Vault LiveContainer
 on:
   workflow_dispatch:
   push:
-    branches: [vault-livecontainer]
+    branches: [vault-7]
 permissions:
   contents: read
 concurrency:

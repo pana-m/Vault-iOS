@@ -268,17 +268,17 @@ private struct VaultComponents: View {
     @State private var checked: Date?
     @State private var share: SavedDownload?
     private let lc = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "–"
-    private let ss = Bundle(url:Bundle.main.bundleURL.appendingPathComponent("Frameworks/SideStoreApp.framework"))?.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String
+    private let ss: String? = nil
 
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Label("Vault 6.6",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
+                Label("Vault 7.0",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
                 Spacer()
                 if busy { ProgressView() }
                 Button("Prüfen") { Task { await check() } }.disabled(busy)
             }
-            Text("LiveContainer " + lc + "\nSideStore " + (ss ?? "nicht integriert")).font(.footnote).foregroundStyle(.secondary)
+            Text("LiveContainer " + lc).font(.footnote).foregroundStyle(.secondary)
             ForEach(packages) { package in
                 Divider()
                 row(package)
@@ -287,7 +287,7 @@ private struct VaultComponents: View {
             if let checked {
                 Text("Zuletzt geprüft " + checked.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
             }
-            Text("Originalpakete ohne Vault. Der Versionsvergleich für Kombipakete bezieht sich auf LiveContainer. SideStore wird separat geprüft. Laden speichert die IPA im Verlauf. Eine Installation ersetzt keine Komponente in Vault.").font(.footnote).foregroundStyle(.secondary)
+            Text("Originalpakete ohne Vault. Laden speichert die IPA im Verlauf. Eine Installation ersetzt keine Komponente in Vault.").font(.footnote).foregroundStyle(.secondary)
             NavigationLink("Downloads und Verlauf",destination:VaultDownloads())
         }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
         .task { if checked == nil { await check() } }
@@ -319,7 +319,7 @@ private struct VaultComponents: View {
         defer { busy = false }
         var result = [VaultPackage]()
         var failures = [String]()
-        for (side,nightly) in [(false,false),(false,true),(true,true)] {
+        for (side,nightly) in [(false,false),(false,true)] {
             let repo = side ? "LiveContainer/SideStore" : "LiveContainer/LiveContainer"
             let path = nightly ? "tags/nightly" : "latest"
             let label = (side ? "SideStore" : "LiveContainer") + (nightly ? " Nightly" : " Release")

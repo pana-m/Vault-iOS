@@ -16,7 +16,7 @@ struct ShortcutEntry:TimelineEntry {
     let expiry:Date? = VaultProfile.current()
     var link:URL? {
         var url = URLComponents()
-        url.scheme = "vaultlc"
+        url.scheme = "vault7"
         url.host = "livecontainer-launch"
         url.queryItems = [URLQueryItem(name:"bundle-name",value:folder)]
         return url.url
@@ -34,7 +34,7 @@ struct ShortcutsProvider:AppIntentTimelineProvider {
 }
 struct VaultWidget:Widget {
     var body:some WidgetConfiguration {
-        AppIntentConfiguration(kind:"de.panam.vaultlc.quick",intent:LaunchChoice.self,provider:ShortcutsProvider()) { entry in
+        AppIntentConfiguration(kind:"de.panam.vault7.quick",intent:LaunchChoice.self,provider:ShortcutsProvider()) { entry in
             VStack(alignment:.leading,spacing:6) {
                 HStack { Image(systemName:"square.grid.2x2.fill"); Spacer(); Image(systemName:"arrow.up.right") }
                     .font(.title2).foregroundStyle(Color(red:0.68,green:0.82,blue:1))
@@ -90,12 +90,12 @@ struct LockExpiry:View {
                     if let end = entry.expiry { Text(end.formatted(date:.abbreviated,time:.shortened)).font(.caption2).lineLimit(1) }
                 }
             }
-        }.containerBackground(for:.widget) { Color.clear }.widgetURL(URL(string:"vaultlc://signing"))
+        }.containerBackground(for:.widget) { Color.clear }.widgetURL(URL(string:"vault7://signing"))
     }
 }
 struct VaultLockWidget:Widget {
     var body:some WidgetConfiguration {
-        StaticConfiguration(kind:"de.panam.vaultlc.expiry",provider:ExpiryProvider()) { entry in LockExpiry(entry:entry) }
+        StaticConfiguration(kind:"de.panam.vault7.expiry",provider:ExpiryProvider()) { entry in LockExpiry(entry:entry) }
             .configurationDisplayName("Vault · Restlaufzeit")
             .description("Ablauf des Vault-Profils auf dem Sperrbildschirm.")
             .supportedFamilies([.accessoryRectangular,.accessoryCircular,.accessoryInline])
