@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     func vaultSurface() -> some View {
-        self.background(LinearGradient(colors:[Color(red:0.136,green:0.139,blue:0.157),Color(white:0.065)], startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
+        self.background(LinearGradient(colors:[Color(red:0.079,green:0.084,blue:0.098),Color(white:0.043)], startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
     }
     func vaultPanel() -> some View {
         self.padding(16).background(.white.opacity(0.065),in:RoundedRectangle(cornerRadius:23,style:.continuous))
@@ -23,7 +23,7 @@ struct VaultBrowse: View {
     @State private var showSources = false
     @State private var batch = false
     @State private var byName = false
-    private var title:String { tab == .sources ? "Entdecken" : tab == .updates ? "Updates" : "Suche" }
+    private var title:String { tab == .updates ? "Updates" : "Store" }
     private var results:[Entry] {
         let base = active ? store.pulse.map(\.entry) : (byName ? store.catalog : store.newestFirst)
         if !favorites && category == nil && keyword.isEmpty { return base }
@@ -42,7 +42,7 @@ struct VaultBrowse: View {
                         VaultComponents()
                         updateCenter
                     } else {
-                        if tab == .search {
+                        if tab != .updates {
                             HStack {
                                 Image(systemName:"magnifyingglass")
                                 TextField("App, Entwickler oder Quelle",text:$keyword).disableAutocorrection(true).textInputAutocapitalization(.never)
@@ -55,6 +55,8 @@ struct VaultBrowse: View {
                                 Text("Wähle deine erste Quelle oder importiere ein GitHub-Projekt.").foregroundStyle(.secondary)
                                 Button("Quellen entdecken") { showSources = true }.buttonStyle(.borderedProminent).foregroundColor(.black)
                             }.frame(maxWidth:.infinity,alignment:.leading).vaultPanel()
+                        } else if results.isEmpty {
+                            Label("Keine passenden Apps", systemImage:"magnifyingglass").vaultPanel()
                         } else {
                             catalog
                         }
@@ -84,7 +86,7 @@ struct VaultBrowse: View {
 
     @ViewBuilder private var catalog:some View {
         let entries = results
-        if tab == .sources && !entries.isEmpty {
+        if tab == .sources && keyword.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !entries.isEmpty {
             let today = Calendar.current.ordinality(of:.day,in:.year,for:Date()) ?? 1
             let pick = entries[today % min(12,entries.count)]
             NavigationLink(destination:VaultDetail(app:pick)) {
@@ -268,17 +270,16 @@ private struct VaultComponents: View {
     @State private var checked: Date?
     @State private var share: SavedDownload?
     private let lc = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "–"
-    private let ss: String? = nil
 
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Label("Vault 7.0",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
+                Label("LiveContainer",systemImage:"square.stack.3d.up.fill").font(.title3.bold())
                 Spacer()
                 if busy { ProgressView() }
                 Button("Prüfen") { Task { await check() } }.disabled(busy)
             }
-            Text("LiveContainer " + lc).font(.footnote).foregroundStyle(.secondary)
+            Text("In Vault installiert: " + lc).font(.footnote).foregroundStyle(.secondary)
             ForEach(packages) { package in
                 Divider()
                 row(package)
@@ -319,10 +320,10 @@ private struct VaultComponents: View {
         defer { busy = false }
         var result = [VaultPackage]()
         var failures = [String]()
-        for (side,nightly) in [(false,false),(false,true)] {
-            let repo = side ? "LiveContainer/SideStore" : "LiveContainer/LiveContainer"
+        for nightly in [false,true] {
+            let repo = "LiveContainer/LiveContainer"
             let path = nightly ? "tags/nightly" : "latest"
-            let label = (side ? "SideStore" : "LiveContainer") + (nightly ? " Nightly" : " Release")
+            let label = "LiveContainer" + (nightly ? " Nightly" : " Release")
             do {
                 let url = URL(string:"https://api.github.com/repos/"+repo+"/releases/"+path)!
                 let (data,response) = try await URLSession.shared.data(for:URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15))
@@ -330,9 +331,8 @@ private struct VaultComponents: View {
                     throw VaultError(message:"GitHub HTTP " + String((response as? HTTPURLResponse)?.statusCode ?? 0))
                 }
                 let feed = try JSONDecoder().decode(VaultComponentFeed.self,from:data)
-                let hash = Bundle.main.object(forInfoDictionaryKey:side ? "VaultSSHash" : "VaultLCCommit") as? String ?? ""
-                let combined = !side && ss != nil && feed.assets.contains { $0.name == "LiveContainer+SideStore.ipa" }
-                result.append(try feed.package(side:side,combined:combined,nightly:nightly,installed:side ? ss : lc,hash:hash))
+                let hash = Bundle.main.object(forInfoDictionaryKey:"VaultLCCommit") as? String ?? ""
+                result.append(try feed.package(side:false,combined:false,nightly:nightly,installed:lc,hash:hash))
             } catch {
                 failures.append(label + " · " + error.localizedDescription)
             }

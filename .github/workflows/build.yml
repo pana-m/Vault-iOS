@@ -2,7 +2,7 @@ name: Vault LiveContainer
 on:
   workflow_dispatch:
   push:
-    branches: [vault-7]
+    branches: [vault-7-store]
     paths-ignore: ["Windows/**", ".github/workflows/usb.yml"]
 permissions:
   contents: read

@@ -179,20 +179,27 @@ struct VaultOptions:View {
     @State private var tweaks = false
     var body:some View {
         VaultSigning()
-        Section("Vault") {
+        Section("Store") {
             Button("App-Quellen") { sources = true }.sheet(isPresented:$sources) { VaultSources() }
             NavigationLink("Downloads",destination:VaultDownloads())
             Toggle("Updates beim Öffnen prüfen",isOn:$auto)
             Toggle("Über neue Versionen informieren",isOn:$alerts).onChange(of:alerts) { on in
                 if on { Task { alerts = (try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])) ?? false } }
             }
+        }
+        Section("Meine Apps") {
             Toggle("Vor dem Ersetzen sichern",isOn:$backup)
+            Button("Tweaks verwalten") { tweaks = true }.sheet(isPresented:$tweaks) { LCTweaksView() }
+        }
+        Section("Darstellung") {
             Toggle("Haptisches Feedback",isOn:$haptics)
             Picker("Akzentfarbe",selection:$tint) {
                 Text("Eisblau").tag(0); Text("Lavendel").tag(1); Text("Silber").tag(2)
             }
-            Button("LiveContainer · Tweaks") { tweaks = true }.sheet(isPresented:$tweaks) { LCTweaksView() }
-            Link("Quellcode · AGPLv3",destination:URL(string:"https://github.com/pana-m/Vault-iOS/tree/vault-7")!)
+        }
+        Section("Über Vault") {
+            Text("Version 7.1")
+            Link("Quellcode · AGPLv3",destination:URL(string:"https://github.com/pana-m/Vault-iOS/tree/vault-7-store")!)
         }
     }
 }

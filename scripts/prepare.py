@@ -20,9 +20,7 @@ s=s[:s.index('        TabView(selection:')]+'''        TabView(selection: $share
                 .tabItem { Label("Meine Apps",systemImage:"square.grid.2x2.fill") }.tag(LCTabIdentifier.apps)
             if sharedModel.multiLCStatus != 2 {
                 VaultBrowse(tab:.sources)
-                    .tabItem { Label("Entdecken",systemImage:"safari.fill") }.tag(LCTabIdentifier.sources)
-                VaultBrowse(tab:.search)
-                    .tabItem { Label("Suche",systemImage:"magnifyingglass") }.tag(LCTabIdentifier.search)
+                    .tabItem { Label("Store",systemImage:"safari.fill") }.tag(LCTabIdentifier.sources)
                 VaultBrowse(tab:.updates)
                     .tabItem { Label("Updates",systemImage:"arrow.down.circle.fill") }.tag(LCTabIdentifier.updates)
                     .badge(vault.updates(sharedModel.apps).count)
@@ -157,3 +155,12 @@ s=p.read_text()
 a=s.index("if store == .AltStore || store == .SideStore {")
 b=s.index("NavigationLink {",a)
 p.write_text(s[:a]+s[b:])
+
+p = ui/"Views/AppList/LCAppListView.swift"
+s = p.read_text()
+start = s.index("                    if(UserDefaults.sideStoreExist()) {")
+end = s.index("                    } else {", start)
+close = s.index('\n                    }', end + len("                    } else {"))
+p.write_text(s[:start] + '''                    Button("Hilfe", systemImage: "questionmark") {
+                        helpPresent = true
+                    }'''+s[close+len('\n                    }'):])
