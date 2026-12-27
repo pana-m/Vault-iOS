@@ -1,0 +1,39 @@
+name: Vault USB
+on:
+  push:
+    branches: [vault-7]
+    paths: ['Windows/**', '.github/workflows/usb.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  usb:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: nab138/isideload
+          ref: 29395333e5142c28032e1edeeaafa3913bf68350
+          path: sdk
+          persist-credentials: false
+      - name: Build Vault USB
+        shell: pwsh
+        run: |
+          Copy-Item Windows/main.rs sdk/examples/minimal/src/main.rs
+          Add-Content sdk/examples/minimal/Cargo.toml "`nrpassword = '7'"
+          cd sdk
+          cargo build --profile dev -p minimal
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item target/debug/minimal.exe ../Windows/VaultUSB.exe
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VaultUSB
+          path: |
+            Windows/VaultUSB.exe
+            Windows/LICENSE-isideload.txt

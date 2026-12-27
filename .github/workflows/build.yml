@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [vault-7]
+    paths-ignore: ["Windows/**", ".github/workflows/usb.yml"]
 permissions:
   contents: read
 concurrency:
