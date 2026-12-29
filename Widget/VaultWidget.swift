@@ -107,7 +107,7 @@ struct VaultCountdown: View {
 }
 struct VaultLockWidget:Widget {
     var body:some WidgetConfiguration {
-        StaticConfiguration(kind:"de.panam.vault7.expiry",provider:ExpiryProvider()) { entry in LockExpiry(entry:entry) }
+        StaticConfiguration(kind:"de.panam.vault7.expiry",provider:ExpiryProvider()) { entry in VaultCountdown(entry: entry) }
             .configurationDisplayName("Vault · Restlaufzeit")
             .description("Ablauf des Vault-Profils auf dem Sperrbildschirm.")
             .supportedFamilies([.accessoryCircular])
