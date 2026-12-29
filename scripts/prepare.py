@@ -149,7 +149,7 @@ patch('Utilities/LCUtils.m',[('Apps/com.kdt.livecontainer/App.app','Apps/de.pana
 for rel in ('LiveContainer/Tweaks/SecItem.m','LiveContainerSwiftUI/Views/Settings/LCJITLessDiagnoseView.swift','entitlements.xml','entitlements.catalyst.xml','LiveProcess/LiveProcess.entitlements'):
     p=root/rel
     p.write_text(p.read_text().replace('com.kdt.livecontainer.shared','de.panam.vault7.shared'))
-patch("Views/LCTabView.swift",[('case "certificate":','case "signing":\n                sharedModel.selectedTab = .settings\n                return\n            case "certificate":')])
+patch("Views/LCTabView.swift",[('case "certificate":','case "signing":\n                sharedModel.selectedTab = .settings\n                return\n            case "refresh-signatures":\n                UIApplication.shared.open(VaultRefresh.shortcutURL)\n                return\n            case "certificate":')])
 p=ui/"Views/Settings/LCSettingsView.swift"
 s=p.read_text()
 a=s.index("if store == .AltStore || store == .SideStore {")

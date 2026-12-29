@@ -13,6 +13,7 @@ enum VaultExpiry {
             defaults.set(expiry,forKey:"vault.lastExpiry")
             WidgetCenter.shared.reloadTimelines(ofKind:"de.panam.vault7.quick")
             WidgetCenter.shared.reloadTimelines(ofKind:"de.panam.vault7.expiry")
+            WidgetCenter.shared.reloadTimelines(ofKind:"de.panam.vault7.countdown")
         }
         guard defaults.bool(forKey:"vault.expiryAlert"),let expiry,expiry > Date() else { return }
         let delay = expiry.timeIntervalSinceNow - 48*3600
@@ -55,9 +56,9 @@ struct VaultSigning: View {
                 }
             } else {Text("Ablaufdatum nicht lesbar. Prüfe das Installationsprofil.")}
             NavigationLink("Gast-Apps signieren") { GuestSigningPanel() }
-            Link("Mit BariStore verlängern", destination:URL(string:"shortcuts://run-shortcut?name=BariStore%20Refresh")!)
+            Link("Mit BariStore verlängern", destination:VaultRefresh.shortcutURL)
             Link("Kurzbefehl einrichten", destination:URL(string:"https://github.com/barismd/BariStore/blob/main/docs/shortcut.md")!)
-            Text("Benenne den Kurzbefehl BariStore Refresh. Öffne Vault nach der Verlängerung erneut.").font(.footnote)
+            Text("Erstelle „BariStore Refresh“: LocalDevVPN verbinden, in a-Shell „baristore refresh“ mit „Execute Long Command“ ausführen und das Ergebnis anzeigen. Für automatische Verlängerung in Kurzbefehle eine tägliche Automation mit „Sofort ausführen“ für diesen Kurzbefehl erstellen. WLAN und BariStore-Kopplung sind erforderlich.").font(.footnote)
             Toggle("Ablaufwarnungen (48, 24 und 3 Std.)",isOn:$enabled).disabled(date == nil)
                 .onChange(of:enabled) { value in
                     Task {

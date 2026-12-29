@@ -23,7 +23,7 @@ struct VaultBrowse: View {
     @State private var showSources = false
     @State private var batch = false
     @State private var byName = false
-    private var title:String { tab == .updates ? "Updates" : "Store" }
+    private var title:String { tab == .updates ? "Updates" : "Vault" }
     private var results:[Entry] {
         let base = active ? store.pulse.map(\.entry) : (byName ? store.catalog : store.newestFirst)
         if !favorites && category == nil && keyword.isEmpty { return base }
@@ -49,6 +49,7 @@ struct VaultBrowse: View {
                                 if !keyword.isEmpty { Button { keyword = "" } label: { Image(systemName:"xmark.circle.fill") } }
                             }.vaultPanel()
                         }
+                        VaultRefreshBanner()
                         if store.catalog.isEmpty {
                             VStack(alignment:.leading,spacing:12) {
                                 Text("Dein Katalog").font(.title2.bold())
@@ -86,29 +87,6 @@ struct VaultBrowse: View {
 
     @ViewBuilder private var catalog:some View {
         let entries = results
-        if tab == .sources && keyword.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !entries.isEmpty {
-            let today = Calendar.current.ordinality(of:.day,in:.year,for:Date()) ?? 1
-            let pick = entries[today % min(12,entries.count)]
-            NavigationLink(destination:VaultDetail(app:pick)) {
-                HStack {
-                    VStack(alignment:.leading,spacing:9) {
-                        Text("IM FOKUS").font(.caption.bold()).tracking(1.3).foregroundStyle(.secondary)
-                        Text(pick.name).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.65)
-                        Text(Shelf.classify(pick).rawValue + "  ›").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    VaultIcon(entry:pick,dimension:76).shadow(color:.black.opacity(0.22),radius:10,y:5)
-                }.padding(20).frame(maxWidth:.infinity,minHeight:122)
-                .background {
-                    ZStack(alignment:.trailing) {
-                        Color(white:0.16)
-                        VaultIcon(entry:pick,dimension:120).scaleEffect(1.7).blur(radius:42).opacity(0.48)
-                        LinearGradient(colors:[Color(white:0.135),.clear],startPoint:.leading,endPoint:.trailing)
-                    }.clipShape(RoundedRectangle(cornerRadius:24))
-                }
-                .overlay(RoundedRectangle(cornerRadius:24).stroke(.white.opacity(0.09)))
-            }.buttonStyle(.plain)
-        }
         HStack(spacing:10) {
             chip("Alle",category == nil && !favorites) { category = nil; favorites = false }
             chip("Favoriten",favorites) { favorites.toggle() }
@@ -133,7 +111,9 @@ struct VaultBrowse: View {
             } label: { Image(systemName:"arrow.up.arrow.down").padding(8) }
         }
         if entries.isEmpty { Text("Keine Treffer für diese Auswahl.").foregroundStyle(.secondary) }
-        ForEach(entries) { app in VaultRow(app:app,change:nil) }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 12)], spacing: 12) {
+            ForEach(entries) { app in VaultCatalogCard(app: app) }
+        }
     }
     private func chip(_ name:String,_ selected:Bool,_ tap:@escaping () -> Void) -> some View {
         Button(name,action:tap).font(.subheadline.weight(.medium)).padding(.horizontal,14).padding(.vertical,9)
@@ -161,6 +141,69 @@ struct VaultBrowse: View {
                 Text(item.name + " · " + item.version).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+struct VaultRefreshBanner: View {
+    var body: some View {
+        Link(destination: VaultRefresh.shortcutURL) {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.title3)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Signaturen verlängern").font(.headline)
+                    if let expiry = VaultProfile.current() {
+                        Text("Vault-Profil bis " + expiry.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            }
+            .padding(14)
+            .background(Color(red: 0.13, green: 0.20, blue: 0.31), in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Öffnet den Kurzbefehl BariStore Refresh")
+    }
+}
+
+private struct VaultCatalogCard: View {
+    let app: Entry
+    @EnvironmentObject private var store: VaultStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            NavigationLink(destination: VaultDetail(app: app)) {
+                VStack(alignment: .leading, spacing: 7) {
+                    VaultIcon(entry: app, dimension: 54)
+                        .frame(maxWidth: .infinity, minHeight: 92)
+                        .background(alignment: .center) {
+                            VaultIcon(entry: app, dimension: 118)
+                                .scaleEffect(1.7)
+                                .blur(radius: 25)
+                                .opacity(0.5)
+                        }
+                        .background(Color(red: 0.17, green: 0.24, blue: 0.38))
+                        .clipShape(RoundedRectangle(cornerRadius: 13))
+                    Text(app.name).font(.headline).lineLimit(1)
+                    if let release = app.releases.first {
+                        Text(release.version + " · " + release.source)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            if let release = app.releases.first {
+                Button(store.activeID == release.id ? "Lädt …" : "Laden") {
+                    store.enqueue(app, release)
+                }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color(red: 0.04, green: 0.09, blue: 0.17))
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.09, green: 0.11, blue: 0.15), in: RoundedRectangle(cornerRadius: 17))
     }
 }
 

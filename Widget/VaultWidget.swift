@@ -64,33 +64,45 @@ struct ExpiryProvider: TimelineProvider {
         completion(Timeline(entries:rows,policy:.after(now.addingTimeInterval(3600))))
     }
 }
-struct LockExpiry:View {
+struct VaultCountdown: View {
     @Environment(\.widgetFamily) private var family
-    let entry:ShortcutEntry
-    var body:some View {
-        let seconds = entry.expiry?.timeIntervalSince(entry.date)
-        let hours = Int(ceil(max(0,seconds ?? 0)/3600))
-        let icon = seconds == nil || hours <= 48 ? "exclamationmark.triangle.fill":"clock"
-        let time = seconds == nil ? "Profil prüfen" : hours == 0 ? "Abgelaufen" : hours >= 24 ? "\(hours/24) T \(hours%24) Std." : "\(hours) Std."
+    let entry: ShortcutEntry
+
+    private var days: Int? {
+        entry.expiry.map { Int(ceil(max(0, $0.timeIntervalSince(entry.date)) / 86_400)) }
+    }
+
+    var body: some View {
         Group {
-            if family == .accessoryInline {
-                Label("Vault · " + time,systemImage:icon)
-            } else if family == .accessoryCircular {
+            if family == .accessoryCircular {
                 ZStack {
                     AccessoryWidgetBackground()
-                    VStack(spacing:0) {
-                        Image(systemName:icon).font(.caption2)
-                        Text(seconds == nil ? "?" : hours > 48 ? "\(hours/24) T" : "\(hours) h").font(.caption.bold())
+                    VStack(spacing: 0) {
+                        Text(days.map(String.init) ?? "–").font(.title2.bold()).monospacedDigit()
+                        Text("VAULT").font(.system(size: 8, weight: .semibold)).tracking(0.6)
                     }
-                }.accessibilityLabel("Vault · "+time)
-            } else {
-                VStack(alignment:.leading,spacing:1) {
-                    Label("Vault",systemImage:icon).font(.caption.bold())
-                    Text(time).font(.headline.monospacedDigit()).minimumScaleFactor(0.7)
-                    if let end = entry.expiry { Text(end.formatted(date:.abbreviated,time:.shortened)).font(.caption2).lineLimit(1) }
                 }
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("VAULT").font(.caption2.bold()).tracking(1.2)
+                    Spacer(minLength: 0)
+                    Text(days.map { "\($0) Tage" } ?? "Profil prüfen")
+                        .font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.65)
+                    Text("Bis Vault abläuft").font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Label("Verlängern", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption.bold()).foregroundStyle(Color(red: 0.65, green: 0.83, blue: 1))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.containerBackground(for:.widget) { Color.clear }.widgetURL(URL(string:"vault7://signing"))
+        }
+        .containerBackground(for: .widget) {
+            if family == .systemSmall { Color(red: 0.08, green: 0.10, blue: 0.14) }
+            else { Color.clear }
+        }
+        .accessibilityLabel(days.map { "Vault, noch \($0) Tage" } ?? "Vault, Ablaufdatum unbekannt")
+        .accessibilityHint("Öffnet die Signaturverlängerung")
+        .widgetURL(URL(string: "vault7://refresh-signatures"))
     }
 }
 struct VaultLockWidget:Widget {
@@ -98,9 +110,19 @@ struct VaultLockWidget:Widget {
         StaticConfiguration(kind:"de.panam.vault7.expiry",provider:ExpiryProvider()) { entry in LockExpiry(entry:entry) }
             .configurationDisplayName("Vault · Restlaufzeit")
             .description("Ablauf des Vault-Profils auf dem Sperrbildschirm.")
-            .supportedFamilies([.accessoryRectangular,.accessoryCircular,.accessoryInline])
+            .supportedFamilies([.accessoryCircular])
+    }
+}
+struct VaultHomeCountdown: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "de.panam.vault7.countdown", provider: ExpiryProvider()) { entry in
+            VaultCountdown(entry: entry)
+        }
+        .configurationDisplayName("Vault · Countdown")
+        .description("Restlaufzeit des Vault-Profils und Schnellzugriff auf die Verlängerung.")
+        .supportedFamilies([.systemSmall])
     }
 }
 @main struct VaultWidgets:WidgetBundle {
-    var body:some Widget { VaultWidget(); VaultLockWidget() }
+    var body:some Widget { VaultWidget(); VaultLockWidget(); VaultHomeCountdown() }
 }

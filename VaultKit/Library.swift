@@ -68,6 +68,7 @@ struct VaultLibrary: View {
         let pinned = apps.filter{store.favorites.contains(favorite($0))}
         let subset = selected.isEmpty || !labels.contains(selected) ? apps : apps.filter{folders[key($0)] == selected}
         VStack(alignment:.leading,spacing:18) {
+            VaultRefreshBanner()
             if !recent.isEmpty && !list {
                 Text("Zuletzt geöffnet").font(.title2.bold())
                 grid(Array(recent.prefix(4))).vaultPanel()

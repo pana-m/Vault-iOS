@@ -14,3 +14,14 @@ enum VaultProfile {
         return expiry(data)
     }
 }
+
+
+enum VaultRefresh {
+    static var shortcutURL: URL {
+        var url = URLComponents()
+        url.scheme = "shortcuts"
+        url.host = "run-shortcut"
+        url.queryItems = [URLQueryItem(name: "name", value: "BariStore Refresh")]
+        return url.url!
+    }
+}
