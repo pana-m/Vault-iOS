@@ -2,7 +2,7 @@ name: Vault LiveContainer
 on:
   workflow_dispatch:
   push:
-    branches: [vault-7-refresh]
+    branches: [vault-7-3-macos-build]
     paths-ignore: ["Windows/**", ".github/workflows/usb.yml"]
 permissions:
   contents: read
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +24,10 @@ jobs:
           submodules: recursive
           path: Engine
           persist-credentials: false
-      - name: Select LiveContainer Xcode
+      - name: Select available Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '27.2'
+          xcode-version: latest-stable
       - name: Build and verify
         run: bash scripts/build.sh
       - uses: actions/upload-artifact@v4
